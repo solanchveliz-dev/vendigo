@@ -132,13 +132,47 @@ type Sugerencia struct {
 	Descripcion     string   `json:"descripcion"`
 	Categoria       string   `json:"categoria"`
 	Caracteristicas []string `json:"caracteristicas"`
+	Colores         []string `json:"colores"`  // solo de ColoresPermitidos (los mismos que elige la vendedora)
+	Material        string   `json:"material"` // vacío si no se nota en la foto
 }
+
+// ColoresPermitidos son los colores que ofrece el formulario de publicar (web: COLORES en catalogo-productos.ts).
+// La IA solo puede usar estos nombres, así cada color cae en un botón que la vendedora puede quitar.
+var ColoresPermitidos = []string{"Negro", "Blanco", "Gris", "Azul marino", "Celeste", "Rojo", "Rosado", "Verde", "Beige", "Marrón", "Mostaza", "Morado", "Dorado", "Plateado"}
 
 const instruccionProducto = `Eres un asistente que ayuda a emprendedores peruanos a publicar PRODUCTOS en su tienda online.
 Mira la foto y responde SOLO con un JSON con este formato:
-{"nombre":"...","descripcion":"...","categoria":"...","caracteristicas":["...","..."]}
-Reglas: nombre de máximo 60 caracteres; descripción de 2 o 3 oraciones, clara y sin exagerar; categoría de 1 o 2 palabras;
-hasta 4 características visibles en la foto. No inventes marcas, medidas ni materiales que no se vean. Español de Perú.`
+{"nombre":"...","descripcion":"...","categoria":"...","caracteristicas":["...","..."],"colores":["..."],"material":"..."}
+Reglas: nombre de máximo 60 caracteres; descripción de 2 o 3 oraciones, clara y sin exagerar; categoría de 1 o 2 palabras
+(el tipo de producto, ej. "Audífonos", "Polo", "Taza"); hasta 4 características visibles en la foto.
+colores: los colores principales del producto que se ven en la foto (máximo 3), usando SOLO estos nombres:
+Negro, Blanco, Gris, Azul marino, Celeste, Rojo, Rosado, Verde, Beige, Marrón, Mostaza, Morado, Dorado, Plateado.
+material: el material principal solo si se nota claramente en la foto (ej. "Cuero", "Madera", "Algodón", "Cerámica"); si no, "".
+No inventes marcas, medidas ni materiales que no se vean. Español de Perú.`
+
+// limpiarSugerencia deja solo colores válidos (sin repetir) y recorta lo que venga de más.
+func limpiarSugerencia(s *Sugerencia) {
+	validos := map[string]string{}
+	for _, c := range ColoresPermitidos {
+		validos[strings.ToLower(c)] = c
+	}
+	vistos := map[string]bool{}
+	colores := []string{}
+	for _, c := range s.Colores {
+		if v, ok := validos[strings.ToLower(strings.TrimSpace(c))]; ok && !vistos[v] && len(colores) < 3 {
+			vistos[v] = true
+			colores = append(colores, v)
+		}
+	}
+	s.Colores = colores
+	if len(s.Caracteristicas) > 4 {
+		s.Caracteristicas = s.Caracteristicas[:4]
+	}
+	s.Material = strings.TrimSpace(s.Material)
+	if len([]rune(s.Material)) > 40 {
+		s.Material = ""
+	}
+}
 
 func (m *Modulo) publicarConFoto(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
@@ -165,6 +199,7 @@ func (m *Modulo) publicarConFoto(w http.ResponseWriter, r *http.Request) error {
 		if err := extraerJSON(txt, &s); err != nil {
 			return nil, err
 		}
+		limpiarSugerencia(&s)
 		return s, nil
 	})
 	if err != nil {

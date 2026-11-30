@@ -73,7 +73,7 @@ type Simulado struct{}
 func (Simulado) Preguntar(_ context.Context, instruccion string, imagen []byte, _ string) (string, error) {
 	switch {
 	case strings.Contains(instruccion, "PRODUCTO"):
-		return `{"nombre":"Aretes de plata con piedra natural","descripcion":"Aretes livianos hechos a mano en plata, con una piedra natural al centro. Ideales para uso diario o para regalar.","categoria":"Aretes","caracteristicas":["Plata 950","Hechos a mano","Cierre de presión"]}`, nil
+		return `{"nombre":"Aretes de plata con piedra natural","descripcion":"Aretes livianos hechos a mano en plata, con una piedra natural al centro. Ideales para uso diario o para regalar.","categoria":"Aretes","caracteristicas":["Plata 950","Hechos a mano","Cierre de presión"],"colores":["Plateado"],"material":"Plata"}`, nil
 	}
 	return "", fmt.Errorf("instrucción no reconocida")
 }

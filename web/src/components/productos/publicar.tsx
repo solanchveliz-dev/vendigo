@@ -244,16 +244,41 @@ export function PublicarProducto({ producto }: { producto?: Producto }) {
     try {
       const f = await subirImagen(archivos[0], "producto");
       setFotos((x) => [f, ...x].slice(0, 6));
-      const r = await api.post<{ sugerencia: { nombre: string; descripcion: string; categoria: string; caracteristicas: string[] } }>("/vendedor/ia/publicar-con-foto", { imagen_key: f.key });
+      const r = await api.post<{
+        sugerencia: { nombre: string; descripcion: string; categoria: string; caracteristicas: string[]; colores?: string[]; material?: string };
+      }>("/vendedor/ia/publicar-con-foto", { imagen_key: f.key });
       const s = r.sugerencia;
-      const tipo = Object.values(CATALOGO).flat().find((x) => s.categoria && x.n.toLowerCase().includes(s.categoria.toLowerCase().split(" ")[0]));
+      const colores = s.colores ?? [];
+      const material = (s.material ?? "").trim();
+      // El tipo del catálogo cuyo nombre aparece en lo que vio la IA (ej. "Audífonos de estudio" → Audífonos).
+      // Gana el nombre más largo; si ninguno calza, se crea uno propio con la categoría de la IA.
+      const visto = normalClave(`${s.categoria} ${s.nombre}`);
+      const palabras = visto.split(" ");
+      const tipo = Object.entries(CATALOGO)
+        .flatMap(([cat, xs]) => xs.map((x) => ({ ...x, cat })))
+        .filter((x) => {
+          const w = normalClave(x.n);
+          const primera = w.split(" ")[0];
+          return visto.includes(w) || (primera.length > 3 && palabras.includes(primera));
+        })
+        .sort((a, b) => b.n.length - a.n.length)[0];
+      const conColor = tipo ? tipo.dims.some((d) => d.k === "color") : true;
+      // Todo lo que se ve en la foto queda marcado; la vendedora quita o cambia lo que no sea.
+      const ficha: Record<string, string> = {};
+      if (material) ficha.Material = material;
+      if (colores.length && !conColor) ficha.Color = colores.join(", ");
       setQ((st) => ({
         ...st,
+        cat: tipo ? tipo.cat : st.cat,
         tipo: tipo ? tipo.id : "otro",
-        borrador: tipo ? null : { n: s.categoria || s.nombre, dims: [] },
-        sel: tipo ? Object.fromEntries(tipo.dims.map((d) => [d.k, d.def.slice()])) : {},
+        borrador: tipo ? null : { n: s.categoria || s.nombre, dims: colores.length ? [{ k: "color", label: "Colores disponibles", type: "color", opts: [], def: [] }] : [] },
+        sel: {
+          ...(tipo ? Object.fromEntries(tipo.dims.map((d) => [d.k, d.def.slice()])) : {}),
+          ...(colores.length && conColor ? { color: colores } : {}),
+        },
         nombre: s.nombre, nombreTocado: true, desc: s.descripcion, descTocada: true,
         feats: s.caracteristicas ?? [], featsPropias: s.caracteristicas ?? [],
+        ficha, fichaOn: Object.keys(ficha),
       }));
       setSugIA({ nombre: s.nombre, desc: s.descripcion, categoria: tipo ? tipo.n : s.categoria || s.nombre, tipo: tipo ? tipo.id : "otro" });
       ia.recargar();

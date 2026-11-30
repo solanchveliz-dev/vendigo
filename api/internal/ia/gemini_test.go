@@ -66,3 +66,15 @@ func TestGeminiSinClaveNoArranca(t *testing.T) {
 		t.Fatal("debió fallar sin clave")
 	}
 }
+
+// La IA solo puede proponer colores del formulario: lo demás se descarta.
+func TestLimpiarSugerenciaColores(t *testing.T) {
+	s := Sugerencia{Colores: []string{"negro", "Fucsia neón", "Negro", "Plateado", "Rojo", "Verde"}, Material: "  Cuero "}
+	limpiarSugerencia(&s)
+	if len(s.Colores) != 3 || s.Colores[0] != "Negro" || s.Colores[1] != "Plateado" || s.Colores[2] != "Rojo" {
+		t.Fatalf("colores mal filtrados: %v", s.Colores)
+	}
+	if s.Material != "Cuero" {
+		t.Fatalf("material mal limpiado: %q", s.Material)
+	}
+}
