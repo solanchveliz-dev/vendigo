@@ -90,6 +90,7 @@ export function PublicarProducto({ producto }: { producto?: Producto }) {
   // Lo que propuso la IA, para marcarlo "Sugerido por IA · revísalo" mientras no se cambie.
   const [sugIA, setSugIA] = useState<{ nombre: string; desc: string; categoria: string; tipo: string } | null>(null);
   const refPrecio = useRef<HTMLInputElement>(null);
+  const refBusca = useRef<HTMLInputElement>(null);
   const [guardando, setGuardando] = useState(false);
   const [errores, setErrores] = useState("");
   const [listo, setListo] = useState<Producto | null>(null);
@@ -419,34 +420,52 @@ export function PublicarProducto({ producto }: { producto?: Producto }) {
               <p className="mb-3 flex items-start gap-2 rounded-xl bg-pino-claro px-4 py-3 text-sm text-pino">
                 <Sparkles className="mt-0.5 size-4 shrink-0" />
                 <span>
-                  En tu foto detectamos <b>{sugIA.categoria}</b> y ya lo dejamos elegido. ¿No es? Elige otro abajo.
+                  La IA lo eligió por tu foto: <b>{sugIA.categoria}</b>. ¿No es? Elige otro o escribe lo que vendes.
                 </span>
               </p>
             )}
             <div className="mb-3 flex items-center gap-3 rounded-xl bg-white px-4 py-3 ring-1 ring-linea focus-within:ring-pino">
               <Search className="size-[18px] text-gris" />
-              <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Escribe lo que vendes: tortas, macetas, llaveros, cuadros…" className="w-full bg-transparent text-sm outline-none" />
+              <input ref={refBusca} value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Escribe lo que vendes (ej. audífonos, tortas, macetas). Si no está, lo creas con ese nombre." className="w-full bg-transparent text-sm outline-none" />
             </div>
             {busca.trim() ? (
               <>
                 <div className="flex flex-wrap gap-2.5">
                   {hallados.slice(0, 11).map((x) => <TipoBoton key={x.cat + x.id} t={x} on={q.tipo === x.id} onClick={() => elegirTipo(x, x.cat)} />)}
-                  <TipoBoton t={{ id: "nuevo", n: `Crear “${busca.trim()}”`, prices: [], dims: [] }} otro on onClick={() => crearMio(busca.trim().charAt(0).toUpperCase() + busca.trim().slice(1))} />
+                  <TipoBoton t={{ id: "nuevo", n: `Crear “${busca.trim()}”`, prices: [], dims: [] }} otro on onClick={() => { crearMio(busca.trim().charAt(0).toUpperCase() + busca.trim().slice(1)); setBusca(""); }} />
                 </div>
                 {!hallados.length && <p className="mt-3 text-sm text-gris">No está en la lista, ¡no pasa nada! Créalo con sus propias opciones.</p>}
               </>
             ) : (
               <>
+                {/* Lo que eligió (la IA por la foto, o lo que escribió): se ve como una opción más, ya elegida. */}
+                {q.tipo === "otro" && q.borrador?.n.trim() && (
+                  <>
+                    <p className="mb-2 text-xs font-bold uppercase tracking-wider text-gris">Tu producto</p>
+                    <div className="mb-4 flex flex-wrap gap-2.5">
+                      <TipoBoton t={{ id: "otro", n: q.borrador.n, prices: [], dims: [] }} on ia={!!sugIA && sugIA.tipo === "otro"} onClick={() => {}} />
+                    </div>
+                  </>
+                )}
                 {misTipos.length > 0 && (
                   <>
-                    <p className="mb-2 text-xs font-bold uppercase tracking-wider text-gris">Tus tipos de producto</p>
+                    <p className="mb-2 text-xs font-bold uppercase tracking-wider text-gris">Lo que ya vendes</p>
                     <div className="mb-4 flex flex-wrap gap-2.5">{misTipos.map((x) => <TipoBoton key={x.id} t={x} on={q.tipo === x.id} onClick={() => elegirTipo(x)} />)}</div>
                     <p className="mb-2 text-xs font-bold uppercase tracking-wider text-gris">Sugeridos para tu rubro</p>
                   </>
                 )}
                 <div className="flex flex-wrap gap-2.5">
                   {tipos.map((x) => <TipoBoton key={x.id} t={x} on={q.tipo === x.id} onClick={() => elegirTipo(x)} />)}
-                  <TipoBoton t={{ id: "otro", n: "Crear el mío", prices: [], dims: [] }} otro on={q.tipo === "otro"} onClick={() => crearMio()} />
+                  <TipoBoton
+                    t={{ id: "otro", n: "Otro: escríbelo", prices: [], dims: [] }}
+                    otro
+                    on={q.tipo === "otro" && !q.borrador?.n.trim()}
+                    onClick={() => {
+                      // Se escribe el nombre arriba: así queda creado con lo que vende de verdad.
+                      refBusca.current?.focus();
+                      refBusca.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                    }}
+                  />
                 </div>
               </>
             )}
@@ -673,15 +692,15 @@ function Paso({ n, titulo, texto, children }: { n: number; titulo: string; texto
   );
 }
 
-function TipoBoton({ t, on, otro, onClick }: { t: TipoProducto; on: boolean; otro?: boolean; onClick: () => void }) {
-  const I = otro ? Plus : t.mine ? Star : ICONO_TIPO[t.id] ?? Gem;
+function TipoBoton({ t, on, otro, ia, onClick }: { t: TipoProducto; on: boolean; otro?: boolean; ia?: boolean; onClick: () => void }) {
+  const I = otro ? Plus : ia ? Sparkles : t.mine ? Star : t.id === "otro" ? Pencil : ICONO_TIPO[t.id] ?? Gem;
   return (
     <button onClick={onClick} className={`flex w-[104px] flex-col items-center gap-2 rounded-2xl bg-white p-2 pb-3 ring-1 transition ${on ? "ring-2 ring-pino" : "ring-linea hover:ring-pino/40"}`}>
       <span className={`grid h-[78px] w-full place-items-center rounded-xl ${on && !otro ? "bg-pino text-white" : otro ? "border border-dashed border-linea text-tinta" : "bg-coral-claro text-tinta"}`}>
         <I className="size-6" />
       </span>
       <b className="line-clamp-2 text-center text-[13px] leading-tight text-tinta">{t.n}</b>
-      {t.mine && <em className="text-[10px] font-bold not-italic text-coral">Tuyo</em>}
+      {ia && <em className="text-[10px] font-bold not-italic text-coral">Por tu foto</em>}
     </button>
   );
 }
