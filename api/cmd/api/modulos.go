@@ -74,6 +74,7 @@ func registrarModulos(app *core.App, api chi.Router) {
 		r.Use(httpx.Limite(30, time.Minute))
 		mLibro.RutasPublicas(r)
 		mCompras.Rutas(r)
+		mBilletera.RutasCelular(r) // fotos de la verificación desde el celular (con el código del QR)
 	})
 
 	// Con sesión

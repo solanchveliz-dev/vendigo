@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { BadgeCheck, Building2, Camera, ChevronRight, Clock, EyeOff, Lock, ShieldCheck } from "lucide-react";
 import { api, ErrorApi, useApi } from "@/lib/api";
 import { fecha } from "@/lib/formato";
 import { subirImagen } from "@/lib/subir";
+import { ContinuarEnCelular, type FotosCelular } from "@/components/verificacion/continuar-celular";
 import { Aviso, Boton, Campo, Cargando, Entrada, Selector, Tarjeta, useAvisar } from "@/components/ui";
 
 type Estado = { estado: string; tipo_documento?: string; ultimos4?: string; nombre_completo?: string; motivo_rechazo?: string; creado_en?: string };
@@ -47,6 +48,9 @@ export default function Verificacion() {
   const [error, setError] = useState("");
   const [errorRuc, setErrorRuc] = useState("");
   const [enviando, setEnviando] = useState<"" | "identidad" | "ruc">("");
+
+  // Fotos que llegan desde el celular (QR): se suman a las que ya hay.
+  const recibirDelCelular = useCallback((nuevas: FotosCelular) => setFotos((x) => ({ ...x, ...nuevas })), []);
 
   if (!datos) return <Cargando />;
   const negocio = datos.negocio ?? { estado: "sin_enviar" };
@@ -137,6 +141,9 @@ export default function Verificacion() {
                 <Foto titulo="Documento: frente" valor={fotos.frente} onChange={async (x) => { const r = await subir(x); if (r) setFotos((s) => ({ ...s, frente: r })); }} />
                 <Foto titulo="Documento: reverso" valor={fotos.reverso} onChange={async (x) => { const r = await subir(x); if (r) setFotos((s) => ({ ...s, reverso: r })); }} />
                 <Foto titulo="Selfie con tu documento" valor={fotos.selfie} onChange={async (x) => { const r = await subir(x); if (r) setFotos((s) => ({ ...s, selfie: r })); }} />
+              </div>
+              <div className="mt-4">
+                <ContinuarEnCelular alRecibir={recibirDelCelular} />
               </div>
             </Tarjeta>
             <Boton variante="acento" cargando={enviando === "identidad"} disabled={!fotos.frente || !fotos.selfie}>

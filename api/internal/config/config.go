@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"bufio"
 	"os"
 	"strconv"
@@ -67,11 +68,36 @@ func (c Config) MostrarCodigoDev() bool { return c.EsDev() && c.OTPCanal != "sms
 // ConSimulador: las rutas /dev que simulan al comprador existen en local o si se activan a propósito en el servidor.
 func (c Config) ConSimulador() bool { return c.EsDev() || c.DemoComprador }
 
+// Valores de ejemplo que están publicados en el repositorio: nunca deben usarse fuera de local.
+var secretosDeEjemplo = map[string]bool{
+	"":                                  true,
+	"cambia-este-secreto":               true,
+	"cambia-este-secreto-en-produccion": true,
+	"MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=": true,
+}
+
+// Validar impide arrancar fuera de local con secretos vacíos o de ejemplo: con ellos cualquiera
+// podría fabricar sesiones (JWT) o descifrar datos guardados (DNI, llaves de pago).
+func (c Config) Validar() error {
+	if c.EsDev() || c.Entorno == "test" {
+		return nil
+	}
+	if secretosDeEjemplo[c.JWTSecreto] || len(c.JWTSecreto) < 32 {
+		return fmt.Errorf("JWT_SECRET falta, es el de ejemplo o tiene menos de 32 caracteres (APP_ENV=%s). Genera uno con: openssl rand -base64 48", c.Entorno)
+	}
+	if secretosDeEjemplo[c.LlaveCifrado] {
+		return fmt.Errorf("ENCRYPTION_KEY falta o es la de ejemplo (APP_ENV=%s). Genera una con: openssl rand -base64 32", c.Entorno)
+	}
+	return nil
+}
+
 // Carga lee las variables de entorno. Si existe un archivo .env lo usa como base.
 func Carga() Config {
 	cargarArchivo(".env")
 	return Config{
-		Entorno:         env("APP_ENV", "dev"),
+		// Por defecto es producción: lo inseguro (códigos en pantalla, simulador) solo se activa
+		// escribiendo APP_ENV=dev a propósito en el .env local.
+		Entorno:         env("APP_ENV", "produccion"),
 		Puerto:          env("PORT", "8080"),
 		DatabaseURL:     env("DATABASE_URL", "postgres://vendigo:vendigo@localhost:5432/vendigo?sslmode=disable"),
 		WebURL:          env("WEB_URL", "http://localhost:3000"),

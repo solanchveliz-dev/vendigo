@@ -28,6 +28,8 @@ func Nuevo(app *core.App) *Modulo { return &Modulo{app: app} }
 func (m *Modulo) RutasVendedor(r chi.Router) {
 	r.Method("GET", "/verificacion", httpx.Handler(m.verificacion))
 	r.Method("POST", "/verificacion", httpx.Handler(m.enviarVerificacion))
+	r.Method("POST", "/verificacion/celular", httpx.Handler(m.crearTraspaso))
+	r.Method("GET", "/verificacion/celular", httpx.Handler(m.fotosTraspaso))
 }
 
 // ---------- verificación de identidad ----------
@@ -175,6 +177,10 @@ func (m *Modulo) enviarVerificacion(w http.ResponseWriter, r *http.Request) erro
 	if _, err := m.app.DB.ExecContext(ctx, `INSERT INTO verificaciones (tienda_id, tipo_documento, numero_cifrado, ultimos4, nombre_completo, frente_key, reverso_key, selfie_key, clase)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, tid, in.Tipo, num, in.Numero[len(in.Numero)-4:], strings.TrimSpace(in.Nombre), in.FrenteKey, reverso, selfie, clase); err != nil {
 		return err
+	}
+	// El QR para subir las fotos desde el celular deja de servir en cuanto se envía la verificación.
+	if clase == "identidad" {
+		m.app.DB.ExecContext(ctx, `UPDATE traspasos_celular SET usado=true WHERE tienda_id=$1 AND NOT usado`, tid)
 	}
 	u, _ := httpx.UsuarioDe(ctx)
 	m.app.Auditar(ctx, m.app.DB, u.ID, "enviar_verificacion", "tienda", tid, nil)

@@ -27,6 +27,10 @@ import (
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 	cfg := config.Carga()
+	if err := cfg.Validar(); err != nil {
+		slog.Error("configuración insegura", "err", err)
+		os.Exit(1)
+	}
 	ctx := context.Background()
 
 	conexion, err := db.Conectar(ctx, cfg.DatabaseURL)
