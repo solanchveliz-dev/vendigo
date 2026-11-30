@@ -222,20 +222,7 @@ export function PublicarProducto({ producto }: { producto?: Producto }) {
       return { ...s, sel, borrador: { ...s.borrador!, dims: s.borrador!.dims.filter((x) => x.k !== k) } };
     });
   }
-  function guardarTipo() {
-    if (!q.borrador?.n.trim()) return;
-    const nuevo: TipoProducto = {
-      id: "mio_" + Date.now().toString(36), n: q.borrador.n.trim(), prices: [], mine: true,
-      dims: q.borrador.dims.map((x) => (x.type === "color" ? x : { ...x, opts: [...new Set([...x.opts, ...(q.extra[x.k] || [])])] })),
-    };
-    const lista = [...misTipos, nuevo];
-    setMisTipos(lista);
-    try {
-      localStorage.setItem(CLAVE_MIS_TIPOS, JSON.stringify(lista));
-    } catch {}
-    setQ((s) => ({ ...s, tipo: nuevo.id, borrador: null }));
-    avisar(`“${nuevo.n}” queda guardado en tus tipos de producto`);
-  }
+
 
   /* ---------- Fotos e IA ---------- */
   async function agregarFotos(archivos: FileList | null) {
@@ -447,12 +434,8 @@ export function PublicarProducto({ producto }: { producto?: Producto }) {
                     </div>
                   </>
                 )}
-                {misTipos.length > 0 && (
-                  <>
-                    <p className="mb-2 text-xs font-bold uppercase tracking-wider text-gris">Lo que ya vendes</p>
-                    <div className="mb-4 flex flex-wrap gap-2.5">{misTipos.map((x) => <TipoBoton key={x.id} t={x} on={q.tipo === x.id} onClick={() => elegirTipo(x)} />)}</div>
-                    <p className="mb-2 text-xs font-bold uppercase tracking-wider text-gris">Sugeridos para tu rubro</p>
-                  </>
+                {q.tipo === "otro" && q.borrador?.n.trim() && (
+                  <p className="mb-2 text-xs font-bold uppercase tracking-wider text-gris">Sugeridos para tu rubro</p>
                 )}
                 <div className="flex flex-wrap gap-2.5">
                   {tipos.map((x) => <TipoBoton key={x.id} t={x} on={q.tipo === x.id} onClick={() => elegirTipo(x)} />)}
@@ -542,11 +525,6 @@ export function PublicarProducto({ producto }: { producto?: Producto }) {
                       </div>
                     </div>
 
-                    {q.tipo === "otro" && q.borrador?.n.trim() && (
-                      <button onClick={guardarTipo} className="inline-flex items-center gap-1.5 text-sm font-semibold text-pino underline underline-offset-2">
-                        <Star className="size-4" /> Guardar “{q.borrador.n.trim()}” en mis tipos para la próxima vez
-                      </button>
-                    )}
                   </div>
                 </div>
               </Paso>
