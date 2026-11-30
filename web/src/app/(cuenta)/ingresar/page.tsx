@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Aviso, Boton, Campo, Entrada, EntradaClave } from "@/components/ui";
 import { api, ErrorApi, sesion } from "@/lib/api";
 import type { Usuario } from "@/lib/tipos";
 import { PasoMFA, type DesafioMFA } from "@/components/paso-mfa";
+import { BotonGoogle, SeparadorO } from "@/components/boton-google";
 
 function Formulario() {
   const router = useRouter();
@@ -16,10 +17,22 @@ function Formulario() {
   const [password, setPassword] = useState("");
   const [recordar, setRecordar] = useState(true);
   const [error, setError] = useState(
-    params.get("suspendida") ? "Tu cuenta está suspendida. Escríbenos a ayuda@vendigo.pe." : params.get("inactiva") ? "Cerramos tu sesión por 30 minutos sin actividad. Vuelve a ingresar." : "",
+    params.get("google_error") ??
+      (params.get("suspendida") ? "Tu cuenta está suspendida. Escríbenos a ayuda@vendigo.pe." : params.get("inactiva") ? "Cerramos tu sesión por 30 minutos sin actividad. Vuelve a ingresar." : ""),
   );
   const [cargando, setCargando] = useState(false);
   const [desafio, setDesafio] = useState<DesafioMFA | null>(null);
+
+  // Entró con Google y tiene activado el segundo paso: llega en el fragmento (#g_mfa=…), que no pasa por ningún servidor.
+  useEffect(() => {
+    const m = window.location.hash.match(/^#g_mfa=([\w-]+)$/);
+    if (!m) return;
+    history.replaceState(null, "", window.location.pathname + window.location.search);
+    try {
+      const d = JSON.parse(atob(m[1].replace(/-/g, "+").replace(/_/g, "/"))) as DesafioMFA;
+      if (d.mfa && d.desafio) setDesafio(d);
+    } catch {}
+  }, []);
 
   function entrar(u: Usuario) {
     if (u.rol === "admin") router.replace(siguiente.startsWith("/admin") ? siguiente : "/admin");
@@ -67,6 +80,8 @@ function Formulario() {
         <p className="mt-1.5 text-gris">Usa tu celular o el correo con el que te registraste.</p>
       </div>
       {error && <Aviso tono="error">{error}</Aviso>}
+      <BotonGoogle siguiente={params.get("siguiente") ?? ""} />
+      <SeparadorO />
       <Campo etiqueta="Celular o correo">
         <Entrada value={usuario} onChange={(e) => setUsuario(e.target.value)} placeholder="987 654 321 o nombre@correo.pe" autoComplete="username" required />
       </Campo>

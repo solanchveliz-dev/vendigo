@@ -40,6 +40,10 @@ func (m *Modulo) RutasPublicas(r chi.Router) {
 	r.Method("POST", "/recuperar-cuenta/codigo", httpx.Handler(m.codigoRecuperarCuenta))
 	r.Method("POST", "/recuperar-cuenta/archivo", httpx.Handler(m.archivoRecuperarCuenta))
 	r.Method("POST", "/recuperar-cuenta", httpx.Handler(m.solicitarRecuperarCuenta))
+	r.Method("GET", "/google/estado", httpx.Handler(m.googleEstado))
+	r.Method("POST", "/google/inicio", httpx.Handler(m.googleInicio))
+	r.Method("POST", "/google", httpx.Handler(m.googleVuelta))
+	r.Method("POST", "/google/completar", httpx.Handler(m.googleCompletar))
 }
 
 // RutasPrivadas requieren sesión.
@@ -48,6 +52,9 @@ func (m *Modulo) RutasPrivadas(r chi.Router) {
 	r.Method("PUT", "/me", httpx.Handler(m.actualizarYo))
 	r.Method("PUT", "/me/password", httpx.Handler(m.cambiarPassword))
 	r.Method("POST", "/me/cerrar-sesiones", httpx.Handler(m.cerrarSesiones))
+	r.Method("GET", "/me/acceso", httpx.Handler(m.metodosAcceso))
+	r.Method("POST", "/me/google/inicio", httpx.Handler(m.googleVincularInicio))
+	r.Method("POST", "/me/password-respaldo", httpx.Handler(m.claveRespaldo))
 	r.Method("GET", "/me/sesiones", httpx.Handler(m.sesiones))
 	r.Method("POST", "/me/celular/codigo", httpx.Handler(m.codigoCelularNuevo))
 	r.Method("POST", "/me/celular", httpx.Handler(m.cambiarCelular))
@@ -160,8 +167,9 @@ func (m *Modulo) registro(w http.ResponseWriter, r *http.Request) error {
 
 	ctx := r.Context()
 	var verificado bool
-	err = m.app.DB.QueryRowContext(ctx, `SELECT celular_verificado FROM usuarios WHERE celular=$1`, in.Celular).Scan(&verificado)
+	err = m.app.DB.QueryRowContext(ctx, `SELECT celular_verificado OR google_sub IS NOT NULL FROM usuarios WHERE celular=$1`, in.Celular).Scan(&verificado)
 	switch {
+	// Verificada o creada con Google: es de alguien, no se sobrescribe.
 	case err == nil && verificado:
 		return httpx.Conflicto("celular_registrado", "Este celular ya tiene una cuenta. Inicia sesión.")
 	case err == nil:

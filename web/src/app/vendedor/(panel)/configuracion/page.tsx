@@ -8,6 +8,7 @@ import type { Usuario } from "@/lib/tipos";
 import { MedidorClave, claveValida } from "@/components/medidor-clave";
 import { DosPasos } from "@/components/dos-pasos";
 import { CambiarNumero } from "@/components/cambiar-numero";
+import { FormasDeEntrar } from "@/components/formas-de-entrar";
 import { Boton, Campo, Cargando, Entrada, Modal, cn, useAvisar } from "@/components/ui";
 
 type Ajustes = { ruc: string; pausada: boolean; avisos: { pedidos: boolean; consultas: boolean; inventario: boolean } };
@@ -182,6 +183,7 @@ function Seguridad() {
       <Fila titulo="Contraseña" detalle={`Cambiada ${haceCuanto(datos.password_cambiado_en)}`}>
         <Boton variante="secundario" tamano="sm" onClick={() => { setError(""); setModal(true); }}>Cambiar</Boton>
       </Fila>
+      <FormasDeEntrar Fila={Fila} volver="/vendedor/configuracion" />
       <CambiarNumero Fila={Fila} />
       <DosPasos Fila={Fila} />
       <Fila

@@ -9,6 +9,7 @@ import type { Usuario } from "@/lib/tipos";
 import { MedidorClave, claveValida } from "@/components/medidor-clave";
 import { DosPasos } from "@/components/dos-pasos";
 import { CambiarNumero } from "@/components/cambiar-numero";
+import { FormasDeEntrar } from "@/components/formas-de-entrar";
 import { Boton, Campo, Cargando, Entrada, EntradaClave, Modal, cn, useAvisar } from "@/components/ui";
 import { Titulo } from "@/components/admin/ui";
 import { FilaPedido, iniciales, type PedidoComprador } from "@/components/comprador/ui";
@@ -163,6 +164,7 @@ function Seguridad() {
       <Fila titulo="Contraseña" detalle="Te pediremos la actual para cambiarla.">
         <Boton variante="secundario" tamano="sm" onClick={() => { setError(""); setModal(true); }}>Cambiar</Boton>
       </Fila>
+      <FormasDeEntrar Fila={Fila} volver="/mi-cuenta/perfil" />
       <CambiarNumero Fila={Fila} />
       <DosPasos Fila={Fila} />
       <Fila titulo="Cerrar sesión" detalle="Sal de tu cuenta en este equipo.">

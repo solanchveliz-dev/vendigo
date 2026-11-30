@@ -44,6 +44,8 @@ type Config struct {
 
 	// Mercado Pago (opcional por tienda): cada tienda vincula SU cuenta con OAuth y cobra directo; VendiGo no
 	// recibe el dinero (comisión del marketplace en cero). Vacío = la opción no aparece.
+	GoogleClientID     string // ingreso con Google (vacío = el botón no aparece)
+	GoogleClientSecret string
 	MPClientID      string
 	MPClientSecret  string
 	MPWebhookSecret string // clave secreta de Webhooks de la aplicación (valida la firma x-signature)
@@ -57,6 +59,8 @@ type Config struct {
 }
 
 // MercadoPagoListo: la integración está configurada (sin credenciales, la opción no se muestra).
+func (c Config) GoogleListo() bool { return c.GoogleClientID != "" && c.GoogleClientSecret != "" }
+
 func (c Config) MercadoPagoListo() bool { return c.MPClientID != "" && c.MPClientSecret != "" }
 
 func (c Config) EsDev() bool { return c.Entorno == "dev" }
@@ -120,6 +124,8 @@ func Carga() Config {
 		IAModelo:        env("IA_MODELO", "amazon.nova-lite-v1:0"),
 		IARegion:        env("IA_REGION", "us-east-1"),
 		DemoComprador:   env("DEMO_COMPRADOR", "0") == "1",
+		GoogleClientID:     env("GOOGLE_CLIENT_ID", ""),
+		GoogleClientSecret: env("GOOGLE_CLIENT_SECRET", ""),
 		MPClientID:      env("MP_CLIENT_ID", ""),
 		MPClientSecret:  env("MP_CLIENT_SECRET", ""),
 		MPWebhookSecret: env("MP_WEBHOOK_SECRET", ""),

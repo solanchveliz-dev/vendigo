@@ -5,6 +5,7 @@ import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Apple, Armchair, Dumbbell, Gem, Headphones, Palette, Shirt, Sparkles, type LucideIcon } from "lucide-react";
 import { Aviso, Boton, Campo, Entrada, EntradaClave, cn } from "@/components/ui";
+import { BotonGoogle, SeparadorO } from "@/components/boton-google";
 import { api, ErrorApi } from "@/lib/api";
 import { MedidorClave, claveValida } from "@/components/medidor-clave";
 
@@ -60,6 +61,9 @@ function Formulario() {
         <h1 className="text-[31px] font-extrabold leading-tight tracking-[-0.02em] text-pino">{vende ? "Crea tu cuenta de vendedor" : "Crea tu cuenta"}</h1>
         <p className="mt-1.5 text-gris">{vende ? "Solo necesitamos unos datos. Lo demás lo completas después." : "Para seguir tus pedidos y comprar más rápido."}</p>
       </div>
+
+      <BotonGoogle texto="Registrarme con Google" />
+      <SeparadorO />
 
       <div className="grid grid-cols-2 rounded-full bg-white p-1 ring-1 ring-linea">
         {(["comprador", "vendedor"] as const).map((r) => (
