@@ -7,7 +7,7 @@ import { COOKIE_G_DESTINO, COOKIE_G_REGISTRO, COOKIE_G_STATE, limpiarCookiesGoog
 export async function GET(req: NextRequest) {
   const base = origen(req);
   const q = req.nextUrl.searchParams;
-  let ida: { destino: string; vincular: boolean } = { destino: "", vincular: false };
+  let ida: { destino: string; vincular: boolean; rol?: string } = { destino: "", vincular: false };
   try {
     ida = JSON.parse(req.cookies.get(COOKIE_G_DESTINO)?.value ?? "{}");
   } catch {}
@@ -36,7 +36,9 @@ export async function GET(req: NextRequest) {
   }
   if (d.pendiente) {
     // Persona nueva: falta elegir comprar o vender. El registro viaja en una cookie httpOnly, no en la URL.
-    const res = NextResponse.redirect(`${base}/registro/google?nombre=${encodeURIComponent(d.nombre ?? "")}`);
+    const q = new URLSearchParams({ nombre: d.nombre ?? "" });
+    if (ida.rol === "comprador" || ida.rol === "vendedor") q.set("rol", ida.rol);
+    const res = NextResponse.redirect(`${base}/registro/google?${q}`);
     res.cookies.set(COOKIE_G_REGISTRO, d.registro, opcionesCookie(1800));
     limpiarCookiesGoogle(res);
     return res;

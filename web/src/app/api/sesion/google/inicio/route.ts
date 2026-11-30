@@ -8,6 +8,9 @@ export async function GET(req: NextRequest) {
   const base = origen(req);
   const vincular = req.nextUrl.searchParams.get("modo") === "vincular";
   const destino = rutaSegura(req.nextUrl.searchParams.get("siguiente"), vincular ? "/mi-cuenta/perfil" : "");
+  // Lo que eligió en el registro (solo estos dos valores). Se guarda para no volver a preguntarlo.
+  const rolPedido = req.nextUrl.searchParams.get("rol");
+  const rol = rolPedido === "comprador" || rolPedido === "vendedor" ? rolPedido : "";
   const { acceso } = await tokens();
   if (vincular && !acceso) return NextResponse.redirect(`${base}/ingresar`);
 
@@ -18,6 +21,6 @@ export async function GET(req: NextRequest) {
   }
   const res = NextResponse.redirect(r.datos.url);
   res.cookies.set(COOKIE_G_STATE, r.datos.state, opcionesCookie(600));
-  res.cookies.set(COOKIE_G_DESTINO, JSON.stringify({ destino, vincular }), opcionesCookie(600));
+  res.cookies.set(COOKIE_G_DESTINO, JSON.stringify({ destino, vincular, rol }), opcionesCookie(600));
   return res;
 }

@@ -7,11 +7,15 @@ let estado: Promise<boolean> | null = null;
 export function useGoogleActivo() {
   const [activo, setActivo] = useState(false);
   useEffect(() => {
+    // Solo se recuerda el "sí": si la API estaba apagada, la próxima página vuelve a preguntar.
     estado ??= fetch("/api/v1/auth/google/estado", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : { activo: false }))
       .then((d: { activo: boolean }) => d.activo)
       .catch(() => false);
-    estado.then(setActivo);
+    estado.then((a) => {
+      if (!a) estado = null;
+      setActivo(a);
+    });
   }, []);
   return activo;
 }
@@ -29,12 +33,24 @@ function LogoGoogle() {
 }
 
 // "Continuar con Google". modo "vincular" (con sesión) une Google a la cuenta actual.
-export function BotonGoogle({ siguiente = "", modo = "entrar", texto = "Continuar con Google" }: { siguiente?: string; modo?: "entrar" | "vincular"; texto?: string }) {
+// rol: lo que eligió en el registro (comprar o vender), para no volver a preguntarlo al regresar de Google.
+export function BotonGoogle({
+  siguiente = "",
+  modo = "entrar",
+  texto = "Continuar con Google",
+  rol,
+}: {
+  siguiente?: string;
+  modo?: "entrar" | "vincular";
+  texto?: string;
+  rol?: "comprador" | "vendedor";
+}) {
   const activo = useGoogleActivo();
   if (!activo) return null;
   const q = new URLSearchParams();
   if (modo === "vincular") q.set("modo", "vincular");
   if (siguiente) q.set("siguiente", siguiente);
+  if (rol) q.set("rol", rol);
   return (
     <a
       href={`/api/sesion/google/inicio${q.size ? `?${q}` : ""}`}
@@ -46,12 +62,12 @@ export function BotonGoogle({ siguiente = "", modo = "entrar", texto = "Continua
 }
 
 // Separador "o" entre Google y el formulario de siempre.
-export function SeparadorO() {
+export function SeparadorO({ texto = "o con tu celular" }: { texto?: string }) {
   const activo = useGoogleActivo();
   if (!activo) return null;
   return (
     <div className="flex items-center gap-3 text-xs font-semibold text-gris">
-      <span className="h-px flex-1 bg-linea" /> o con tu celular <span className="h-px flex-1 bg-linea" />
+      <span className="h-px flex-1 bg-linea" /> {texto} <span className="h-px flex-1 bg-linea" />
     </div>
   );
 }

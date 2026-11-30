@@ -3,23 +3,11 @@
 import Link from "next/link";
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Apple, Armchair, Dumbbell, Gem, Headphones, Palette, Shirt, Sparkles, type LucideIcon } from "lucide-react";
 import { Aviso, Boton, Campo, Entrada, EntradaClave, cn } from "@/components/ui";
 import { BotonGoogle, SeparadorO } from "@/components/boton-google";
 import { api, ErrorApi } from "@/lib/api";
 import { MedidorClave, claveValida } from "@/components/medidor-clave";
-
-// Lo que elige aquí se usa para dejar listo el rubro al crear su tienda.
-const QUE_VENDES: { id: string; texto: string; icono: LucideIcon }[] = [
-  { id: "moda", texto: "Moda", icono: Shirt },
-  { id: "belleza", texto: "Belleza", icono: Sparkles },
-  { id: "hogar", texto: "Hogar", icono: Armchair },
-  { id: "tecnologia", texto: "Tecnología", icono: Headphones },
-  { id: "comida", texto: "Alimentos", icono: Apple },
-  { id: "artesania", texto: "Artesanías", icono: Palette },
-  { id: "accesorios", texto: "Accesorios", icono: Gem },
-  { id: "deportes", texto: "Deportes", icono: Dumbbell },
-];
+import { QueVendes } from "@/components/que-vendes";
 
 function Formulario() {
   const router = useRouter();
@@ -58,13 +46,11 @@ function Formulario() {
   return (
     <form onSubmit={enviar} className="space-y-4">
       <div>
-        <h1 className="text-[31px] font-extrabold leading-tight tracking-[-0.02em] text-pino">{vende ? "Crea tu cuenta de vendedor" : "Crea tu cuenta"}</h1>
+        <h1 className="text-[31px] font-extrabold leading-tight tracking-[-0.02em] text-pino">{vende ? "Crea tu cuenta de vendedor" : "Crea tu cuenta para comprar"}</h1>
         <p className="mt-1.5 text-gris">{vende ? "Solo necesitamos unos datos. Lo demás lo completas después." : "Para seguir tus pedidos y comprar más rápido."}</p>
       </div>
 
-      <BotonGoogle texto="Registrarme con Google" />
-      <SeparadorO />
-
+      {/* Primero se elige comprar o vender: decide el resto del formulario y también lo que pide Google. */}
       <div className="grid grid-cols-2 rounded-full bg-white p-1 ring-1 ring-linea">
         {(["comprador", "vendedor"] as const).map((r) => (
           <button
@@ -77,6 +63,9 @@ function Formulario() {
           </button>
         ))}
       </div>
+
+      <BotonGoogle texto="Registrarme con Google" rol={rol} />
+      <SeparadorO texto="o con tu correo" />
 
       {error && <Aviso tono="error">{error}</Aviso>}
       <Campo etiqueta="Nombre y apellido">
@@ -93,35 +82,7 @@ function Formulario() {
         <MedidorClave clave={f.password} />
       </Campo>
 
-      {vende && (
-        <div>
-          <p className="mb-2 text-sm text-gris">
-            <b className="text-tinta">¿Qué vendes?</b> · así dejamos lista tu tienda
-          </p>
-          <div className="grid grid-cols-2 gap-2.5">
-            {QUE_VENDES.map(({ id, texto, icono: I }) => {
-              const activo = rubro === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setRubro(activo ? "" : id)}
-                  aria-pressed={activo}
-                  className={cn(
-                    "flex h-14 items-center gap-3 rounded-2xl bg-white px-2.5 text-left text-sm font-bold text-tinta ring-1 transition",
-                    activo ? "ring-2 ring-pino" : "ring-linea hover:ring-pino/40",
-                  )}
-                >
-                  <span className={cn("grid size-9 place-items-center rounded-xl", activo ? "bg-pino text-white" : "bg-coral-claro text-tinta")}>
-                    <I className="size-[18px]" />
-                  </span>
-                  {texto}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      {vende && <QueVendes rubro={rubro} onCambiar={setRubro} />}
 
       <label className="flex items-center gap-3 pt-1 text-sm text-tinta">
         <input type="checkbox" checked={acepto} onChange={(e) => setAcepto(e.target.checked)} className="size-[18px] accent-pino" />
