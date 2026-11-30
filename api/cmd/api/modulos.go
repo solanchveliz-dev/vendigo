@@ -39,7 +39,16 @@ func registrarModulos(app *core.App, api chi.Router) {
 	mMP := mercadopago.Nuevo(app)
 
 	var proveedor ia.Proveedor = ia.Simulado{}
-	if app.Cfg.IAProveedor == "bedrock" {
+	switch app.Cfg.IAProveedor {
+	case "gemini":
+		g, err := ia.NuevoGemini(app.Cfg.GeminiClave, app.Cfg.IAModelo, app.Cfg.GeminiURL)
+		if err != nil {
+			slog.Error("ia", "err", err)
+		} else {
+			proveedor = g
+			slog.Info("ia: usando Gemini", "modelo", app.Cfg.IAModelo)
+		}
+	case "bedrock":
 		b, err := ia.NuevoBedrock(context.Background(), app.Cfg.IARegion, app.Cfg.IAModelo)
 		if err != nil {
 			slog.Error("ia", "err", err)

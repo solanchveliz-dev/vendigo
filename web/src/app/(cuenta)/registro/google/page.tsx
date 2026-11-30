@@ -69,10 +69,20 @@ function Formulario() {
 
   return (
     <form onSubmit={crear} className="space-y-4">
-      <div>
-        <h1 className="text-[28px] font-extrabold leading-tight text-pino">{nombre ? `¡Hola, ${nombre.split(" ")[0]}!` : "¡Hola!"}</h1>
-        <p className="mt-1 text-gris">Un último paso para crear tu cuenta.</p>
-      </div>
+      {yaEligio ? (
+        <div>
+          <h1 className="text-[28px] font-extrabold leading-tight text-pino">{nombre ? `¡Hola, ${nombre.split(" ")[0]}!` : "¡Hola!"}</h1>
+          <p className="mt-1 text-gris">Un último paso para crear tu cuenta.</p>
+        </div>
+      ) : (
+        // Llegó desde "Ingresar" con un Google que no tiene cuenta: se dice claro que va a crear una nueva.
+        <div>
+          <h1 className="text-[28px] font-extrabold leading-tight text-pino">No encontramos una cuenta con este Google</h1>
+          <p className="mt-1 text-gris">
+            {nombre ? `${nombre.split(" ")[0]}, ¿quieres` : "¿Quieres"} crear una? Es un solo paso.
+          </p>
+        </div>
+      )}
       {error && <Aviso tono="error">{error}</Aviso>}
 
       {cambiando || !rol ? (
@@ -114,6 +124,15 @@ function Formulario() {
       <Boton bloque tamano="lg" variante="acento" cargando={cargando}>
         {vende ? "Crear cuenta y configurar mi tienda" : "Crear mi cuenta"}
       </Boton>
+      {!yaEligio && (
+        <p className="text-center text-sm text-gris">
+          ¿Ya tienes cuenta con tu celular?{" "}
+          <Link href="/ingresar" className="font-bold text-pino hover:underline">
+            Ingresa aquí
+          </Link>{" "}
+          y vincula Google desde tu perfil.
+        </p>
+      )}
     </form>
   );
 }

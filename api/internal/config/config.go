@@ -33,7 +33,9 @@ type Config struct {
 
 	OTPCanal string // log (pruebas) o sms (Amazon SNS)
 
-	IAProveedor string // simulado (sin costo) o bedrock
+	IAProveedor string // simulado (sin costo), gemini (plan gratuito de Google) o bedrock (AWS)
+	GeminiClave string // GEMINI_API_KEY: se saca gratis en aistudio.google.com
+	GeminiURL   string
 	IAModelo    string
 	IARegion    string
 
@@ -83,6 +85,10 @@ var secretosDeEjemplo = map[string]bool{
 // Validar impide arrancar fuera de local con secretos vacíos o de ejemplo: con ellos cualquiera
 // podría fabricar sesiones (JWT) o descifrar datos guardados (DNI, llaves de pago).
 func (c Config) Validar() error {
+	// Pedir la IA real sin clave es un error en cualquier entorno: mejor avisar al arrancar que fallar en la demo.
+	if c.IAProveedor == "gemini" && c.GeminiClave == "" {
+		return fmt.Errorf("IA_PROVEEDOR=gemini necesita GEMINI_API_KEY (se saca gratis en aistudio.google.com)")
+	}
 	if c.EsDev() || c.Entorno == "test" {
 		return nil
 	}
@@ -121,7 +127,9 @@ func Carga() Config {
 		IAProveedor:     env("IA_PROVEEDOR", "simulado"),
 		CulqiPublica:    env("CULQI_LLAVE_PUBLICA", ""),
 		CulqiSecreta:    env("CULQI_LLAVE_SECRETA", ""),
-		IAModelo:        env("IA_MODELO", "amazon.nova-lite-v1:0"),
+		IAModelo:        modeloIA(env("IA_PROVEEDOR", "simulado"), env("IA_MODELO", "")),
+		GeminiClave:     env("GEMINI_API_KEY", ""),
+		GeminiURL:       env("GEMINI_URL", ""),
 		IARegion:        env("IA_REGION", "us-east-1"),
 		DemoComprador:   env("DEMO_COMPRADOR", "0") == "1",
 		GoogleClientID:     env("GOOGLE_CLIENT_ID", ""),
@@ -133,6 +141,21 @@ func Carga() Config {
 		MPAuthURL:       env("MP_AUTH_URL", "https://auth.mercadopago.com/authorization"),
 		MPPrueba:        env("MP_PRUEBA", "1") == "1",
 	}
+}
+
+// El modelo de IA. Si IA_MODELO está vacío o es de otro proveedor (por ejemplo, quedó el de AWS
+// en un .env antiguo), se usa el modelo por defecto del proveedor elegido.
+func modeloIA(proveedor, modelo string) string {
+	if proveedor == "gemini" {
+		if modelo == "" || !strings.HasPrefix(modelo, "gemini") {
+			return "gemini-3.1-flash-lite" // gratis en el plan gratuito y lee imágenes
+		}
+		return modelo
+	}
+	if modelo == "" {
+		return "amazon.nova-lite-v1:0"
+	}
+	return modelo
 }
 
 func env(k, def string) string {

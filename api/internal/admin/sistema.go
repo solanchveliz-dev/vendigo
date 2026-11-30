@@ -22,7 +22,7 @@ func (m *Modulo) sistema(w http.ResponseWriter, r *http.Request) error {
 	httpx.OK(w, map[string]any{
 		"entorno":     m.app.Cfg.Entorno,
 		"sms":         map[string]any{"real": m.app.Cfg.OTPCanal == "sms", "pendientes_24h": pendientes, "enviados_24h": enviados, "con_error_24h": fallidos},
-		"ia":          map[string]any{"real": m.app.Cfg.IAProveedor == "bedrock", "modelo": m.app.Cfg.IAModelo},
+		"ia":          map[string]any{"real": m.app.Cfg.IAProveedor != "simulado", "proveedor": m.app.Cfg.IAProveedor, "modelo": m.app.Cfg.IAModelo},
 		"mercadopago": map[string]any{"configurado": m.app.Cfg.MercadoPagoListo(), "prueba": m.app.Cfg.MPPrueba},
 	})
 	return nil

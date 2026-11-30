@@ -109,6 +109,10 @@ func TestIngresoConGoogle(t *testing.T) {
 	if c, d = post(rt, "/google", `{"code":"abc","state":"`+state+`"}`, ""); c != 200 || d["access_token"] == nil {
 		t.Fatalf("debía entrar directo (%d %v)", c, d)
 	}
+	// Con contraseña no entra (no tiene), pero se le dice que use Google.
+	if c, d := post(rt, "/login", `{"usuario":"`+celular+`","password":"Cualquiera123"}`, ""); c != 401 || d["codigo"] != "solo_google" {
+		t.Fatalf("debía indicar que la cuenta entra con Google (%d %v)", c, d)
+	}
 	// Un registro con contraseña no puede quedarse con su celular.
 	uid := texto(t, `SELECT id::text FROM usuarios WHERE google_sub=$1`, sub)
 

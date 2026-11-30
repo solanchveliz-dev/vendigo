@@ -26,3 +26,19 @@ func TestSecretosObligatoriosFueraDeLocal(t *testing.T) {
 		t.Fatal("sin APP_ENV debe asumirse producción, no local")
 	}
 }
+
+// La IA real con Gemini necesita su clave, y un modelo de AWS que quedó en el .env no se usa con Gemini.
+func TestGeminiNecesitaClaveYModeloPropio(t *testing.T) {
+	if (Config{Entorno: "dev", IAProveedor: "gemini"}).Validar() == nil {
+		t.Fatal("gemini sin GEMINI_API_KEY debe impedir el arranque")
+	}
+	if (Config{Entorno: "dev", IAProveedor: "gemini", GeminiClave: "k"}).Validar() != nil {
+		t.Fatal("gemini con clave debe arrancar")
+	}
+	if m := modeloIA("gemini", "amazon.nova-lite-v1:0"); m != "gemini-3.1-flash-lite" {
+		t.Fatalf("modelo inesperado %q", m)
+	}
+	if m := modeloIA("gemini", "gemini-3.5-flash-lite"); m != "gemini-3.5-flash-lite" {
+		t.Fatalf("debe respetar el modelo elegido, salió %q", m)
+	}
+}

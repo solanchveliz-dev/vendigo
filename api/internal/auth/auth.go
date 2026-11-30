@@ -348,6 +348,16 @@ func (m *Modulo) login(w http.ResponseWriter, r *http.Request) error {
 		return httpx.NuevoError(http.StatusTooManyRequests, "cuenta_bloqueada",
 			fmt.Sprintf("Por seguridad bloqueamos tu cuenta %d min por varios intentos fallidos. Si olvidaste tu contraseña, recupérala.", min))
 	}
+	// Cuenta creada con Google y sin contraseña de respaldo: no hay contraseña que comparar.
+	// Se le indica el camino correcto y no se cuenta como intento fallido.
+	if hash == "" {
+		var conGoogle bool
+		m.app.DB.QueryRowContext(ctx, `SELECT google_sub IS NOT NULL FROM usuarios WHERE id=$1`, id).Scan(&conGoogle)
+		if conGoogle {
+			return httpx.NuevoError(http.StatusUnauthorized, "solo_google",
+				"Esta cuenta se creó con Google. Toca “Continuar con Google”. Si quieres entrar también con contraseña, créala en tu perfil.")
+		}
+	}
 	if !seguridad.VerificarPassword(in.Password, hash) {
 		// Tras 5 intentos fallidos seguidos la cuenta se bloquea 15 minutos.
 		var intentos int
