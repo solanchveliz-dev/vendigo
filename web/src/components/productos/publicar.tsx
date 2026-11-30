@@ -49,7 +49,7 @@ type Estado = {
 };
 
 const inicial = (cat: string): Estado => ({
-  cat, tipo: null, sel: {}, extra: {}, coloresPropios: [], feats: [], featsPropias: [], nombre: "", nombreTocado: false, precio: "", stock: 10,
+  cat, tipo: null, sel: {}, extra: {}, coloresPropios: [], feats: [], featsPropias: [], nombre: "", nombreTocado: false, precio: "", stock: 1,
   desc: "", descTocada: false, ficha: {}, fichaOn: [], borrador: null,
 });
 
@@ -87,6 +87,9 @@ export function PublicarProducto({ producto }: { producto?: Producto }) {
   const [abrirPegar, setAbrirPegar] = useState(false);
   const [subiendo, setSubiendo] = useState(false);
   const [leyendoIA, setLeyendoIA] = useState(false);
+  // Lo que propuso la IA, para marcarlo "Sugerido por IA · revísalo" mientras no se cambie.
+  const [sugIA, setSugIA] = useState<{ nombre: string; desc: string; categoria: string; tipo: string } | null>(null);
+  const refPrecio = useRef<HTMLInputElement>(null);
   const [guardando, setGuardando] = useState(false);
   const [errores, setErrores] = useState("");
   const [listo, setListo] = useState<Producto | null>(null);
@@ -264,8 +267,9 @@ export function PublicarProducto({ producto }: { producto?: Producto }) {
         nombre: s.nombre, nombreTocado: true, desc: s.descripcion, descTocada: true,
         feats: s.caracteristicas ?? [], featsPropias: s.caracteristicas ?? [],
       }));
+      setSugIA({ nombre: s.nombre, desc: s.descripcion, categoria: tipo ? tipo.n : s.categoria || s.nombre, tipo: tipo ? tipo.id : "otro" });
       ia.recargar();
-      avisar("La IA completó el producto. Revísalo antes de publicar.");
+      avisar("La IA completó el producto. Revísalo y pon tu precio antes de publicar.");
     } catch (e) {
       avisar((e as ErrorApi).message, "error");
     } finally {
@@ -291,7 +295,14 @@ export function PublicarProducto({ producto }: { producto?: Producto }) {
     if (!(q.stock >= 0)) errs.push("Pon el stock");
     if (!fotos.length) errs.push("Agrega al menos una foto");
     setErrores(errs.join(" · "));
-    if (errs.length) return;
+    if (errs.length) {
+      // Si lo único pendiente es el precio (lo más común tras usar la IA), se lleva a ese campo.
+      if (!(Number(q.precio) > 0) && t) {
+        refPrecio.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+        refPrecio.current?.focus();
+      }
+      return;
+    }
 
     // El stock total se reparte entre las opciones (ej. tallas) para que cada una tenga el suyo.
     const opciones = variante?.opts ?? [];
@@ -404,6 +415,14 @@ export function PublicarProducto({ producto }: { producto?: Producto }) {
                 })}
               </div>
             )}
+            {sugIA && q.tipo === sugIA.tipo && (
+              <p className="mb-3 flex items-start gap-2 rounded-xl bg-pino-claro px-4 py-3 text-sm text-pino">
+                <Sparkles className="mt-0.5 size-4 shrink-0" />
+                <span>
+                  En tu foto detectamos <b>{sugIA.categoria}</b> y ya lo dejamos elegido. ¿No es? Elige otro abajo.
+                </span>
+              </p>
+            )}
             <div className="mb-3 flex items-center gap-3 rounded-xl bg-white px-4 py-3 ring-1 ring-linea focus-within:ring-pino">
               <Search className="size-[18px] text-gris" />
               <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Escribe lo que vendes: tortas, macetas, llaveros, cuadros…" className="w-full bg-transparent text-sm outline-none" />
@@ -495,7 +514,7 @@ export function PublicarProducto({ producto }: { producto?: Producto }) {
                     ))}
 
                     <div>
-                      <p className="mb-2 text-sm font-bold text-tinta">Características <small className="font-normal text-gris">· lo que hace especial a tu producto</small></p>
+                      <p className="mb-2 flex flex-wrap items-center gap-2 text-sm font-bold text-tinta">Características <small className="font-normal text-gris">· lo que hace especial a tu producto</small> {sugIA && q.feats.length > 0 && <MarcaIA />}</p>
                       <div className="flex flex-wrap gap-2">
                         {[...new Set([...(CARACTERISTICAS[t.id] ?? []), ...q.featsPropias])].map((f) => (
                           <button key={f} onClick={() => tocarFeat(f)} className={chip(q.feats.includes(f))}>{f}</button>
@@ -515,14 +534,14 @@ export function PublicarProducto({ producto }: { producto?: Producto }) {
 
               {/* 3. Nombre y precio */}
               <Paso n={3} titulo="Nombre y precio" texto="El nombre y la descripción se escriben solos. Puedes cambiarlos.">
-                <label className="mb-1.5 block text-sm font-bold text-tinta">Nombre</label>
+                <label className="mb-1.5 flex items-center gap-2 text-sm font-bold text-tinta">Nombre {sugIA && q.nombre === sugIA.nombre && <MarcaIA />}</label>
                 <input value={q.nombre} onChange={(e) => setQ((s) => ({ ...s, nombre: e.target.value, nombreTocado: true }))} placeholder="Ej. Polo de algodón" className="mb-4 w-full rounded-xl bg-white px-4 py-3 text-[15px] outline-none ring-1 ring-linea focus:ring-pino" />
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label className="mb-1.5 block text-sm font-bold text-tinta">Precio</label>
                     <div className="flex items-center rounded-xl bg-white px-4 ring-1 ring-linea focus-within:ring-pino">
                       <span className="font-semibold text-gris">S/</span>
-                      <input inputMode="decimal" value={q.precio} onChange={(e) => setQ((s) => ({ ...s, precio: e.target.value.replace(",", ".") }))} className="w-full bg-transparent px-2 py-3 text-lg font-semibold outline-none" aria-label="Precio" />
+                      <input ref={refPrecio} inputMode="decimal" value={q.precio} onChange={(e) => setQ((s) => ({ ...s, precio: e.target.value.replace(",", ".") }))} className="w-full bg-transparent px-2 py-3 text-lg font-semibold outline-none" aria-label="Precio" />
                     </div>
                     {t.prices.length > 0 && (
                       <div className="mt-2 flex flex-wrap gap-2">
@@ -538,12 +557,12 @@ export function PublicarProducto({ producto }: { producto?: Producto }) {
                       <button onClick={() => setQ((s) => ({ ...s, stock: s.stock + 1 }))} className="grid h-12 w-12 place-items-center bg-arena/60 text-tinta" aria-label="Más"><Plus className="size-4" /></button>
                     </div>
                     <div className="mt-2 flex flex-wrap gap-2">
-                      {[5, 10, 20, 50].map((n) => <button key={n} onClick={() => setQ((s) => ({ ...s, stock: n }))} className={chip(q.stock === n)}>{n}</button>)}
+                      {[1, 5, 10, 20].map((n) => <button key={n} onClick={() => setQ((s) => ({ ...s, stock: n }))} className={chip(q.stock === n)}>{n}</button>)}
                     </div>
                   </div>
                 </div>
                 <details className="mt-4">
-                  <summary className="inline-flex cursor-pointer items-center gap-1.5 text-sm font-semibold text-tinta"><Pencil className="size-3.5" /> Ver o cambiar la descripción</summary>
+                  <summary className="inline-flex cursor-pointer items-center gap-1.5 text-sm font-semibold text-tinta"><Pencil className="size-3.5" /> Ver o cambiar la descripción {sugIA && q.desc === sugIA.desc && <MarcaIA />}</summary>
                   <textarea value={q.desc} onChange={(e) => setQ((s) => ({ ...s, desc: e.target.value, descTocada: true }))} rows={4} className="mt-3 w-full rounded-xl bg-white px-4 py-3 text-sm outline-none ring-1 ring-linea focus:ring-pino" />
                 </details>
               </Paso>
@@ -576,7 +595,11 @@ export function PublicarProducto({ producto }: { producto?: Producto }) {
               {fotos[0] ? <img src={fotos[0].url} alt="" className="size-full object-cover" /> : <Imagen className="size-9" />}
             </div>
             <b className="mt-3 block text-tinta">{q.nombre || "Tu producto"}</b>
-            <span className="font-display text-xl font-extrabold text-tinta">{soles(Math.round((Number(q.precio) || 0) * 100))}</span>
+            {Number(q.precio) > 0 ? (
+              <span className="font-display text-xl font-extrabold text-tinta">{soles(Math.round(Number(q.precio) * 100))}</span>
+            ) : (
+              <span className="block text-sm font-semibold text-gris">Pon tu precio</span>
+            )}
             {coloresSel.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {coloresSel.map((n) => <i key={n} title={n} className="size-5 rounded-full ring-1 ring-black/10" style={{ background: hexDe(n, q.coloresPropios) }} />)}
@@ -607,6 +630,15 @@ const chip = (on: boolean) => `inline-flex items-center gap-1.5 rounded-full px-
 const chipAgregar = "inline-flex items-center gap-1 rounded-full bg-white px-3.5 py-2 text-sm font-semibold text-coral ring-1 ring-coral/25 hover:bg-coral-claro";
 const btn = (v: "primario" | "fantasma") =>
   `inline-flex items-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-bold transition ${v === "primario" ? "bg-pino text-white hover:bg-pino-2" : "bg-white text-tinta ring-1 ring-linea hover:bg-arena/50"}`;
+
+// Marca lo que escribió la IA: puede equivocarse (por ejemplo, en la marca o el modelo), así que se pide revisar.
+function MarcaIA() {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-coral-claro px-2 py-0.5 text-[11px] font-bold text-coral">
+      <Sparkles className="size-3" /> Sugerido por IA · revísalo
+    </span>
+  );
+}
 
 function Cabecera({ titulo, texto, migas, children }: { titulo: string; texto: string; migas: string; children?: React.ReactNode }) {
   return (
