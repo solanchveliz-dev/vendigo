@@ -7,13 +7,17 @@ import { Aviso, Boton, Campo, Entrada, EntradaClave, cn } from "@/components/ui"
 import { api, ErrorApi } from "@/lib/api";
 import { MedidorClave, claveValida } from "@/components/medidor-clave";
 
-const PASOS = ["Celular", "Código", "Nueva contraseña"];
+const PASOS = ["Tu cuenta", "Código", "Nueva contraseña"];
+
+// Celular o correo: al celular se le quitan los espacios; el correo va tal cual.
+const dato = (v: string) => (v.includes("@") ? v.trim() : v.replace(/\s/g, ""));
 
 export default function Recuperar() {
   const [paso, setPaso] = useState<1 | 2 | 3 | 4>(1);
   const [celular, setCelular] = useState("");
   const [codigo, setCodigo] = useState("");
   const [dev, setDev] = useState(false);
+  const [porCorreo, setPorCorreo] = useState(false);
   const [password, setPassword] = useState("");
   const [repite, setRepite] = useState("");
   const [error, setError] = useState("");
@@ -24,7 +28,8 @@ export default function Recuperar() {
     setError("");
     setCargando(true);
     try {
-      const r = await api.post<{ codigo_dev?: string }>("/auth/recuperar", { celular: celular.replace(/\s/g, "") });
+      const r = await api.post<{ codigo_dev?: string; canal?: string }>("/auth/recuperar", { celular: dato(celular) });
+      setPorCorreo(r.canal === "correo");
       if (r.codigo_dev) {
         setCodigo(r.codigo_dev);
         setDev(true);
@@ -44,7 +49,7 @@ export default function Recuperar() {
     if (password !== repite) return setError("Las contraseñas no coinciden.");
     setCargando(true);
     try {
-      await api.post("/auth/restablecer", { celular: celular.replace(/\s/g, ""), codigo, password });
+      await api.post("/auth/restablecer", { celular: dato(celular), codigo, password });
       setPaso(4);
     } catch (err) {
       const m = (err as ErrorApi).message;
@@ -77,7 +82,7 @@ export default function Recuperar() {
       </Link>
       <div>
         <h1 className="text-[31px] font-extrabold leading-tight tracking-[-0.02em] text-pino">Recupera tu contraseña</h1>
-        <p className="mt-1.5 text-gris">Te enviaremos un código de 6 dígitos por SMS a tu celular.</p>
+        <p className="mt-1.5 text-gris">Escribe tu celular o tu correo y te enviaremos un código de 6 dígitos.</p>
       </div>
 
       <ol className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
@@ -104,16 +109,18 @@ export default function Recuperar() {
       {error && <Aviso tono="error">{error}</Aviso>}
 
       {paso === 1 && (
-        <Campo etiqueta="Celular" ayuda="El número con el que creaste tu cuenta.">
-          <Entrada value={celular} onChange={(e) => setCelular(e.target.value)} placeholder="987 654 321" inputMode="numeric" autoComplete="tel" required />
+        <Campo etiqueta="Celular o correo" ayuda="El que usaste al crear tu cuenta.">
+          <Entrada value={celular} onChange={(e) => setCelular(e.target.value)} placeholder="987 654 321 o nombre@correo.pe" autoComplete="username" required />
         </Campo>
       )}
       {paso === 2 && (
         <>
-          {dev && <Aviso>Modo de prueba: el SMS no se envía y el código se completó solo.</Aviso>}
+          {dev && <Aviso>Modo de prueba: el código no se envía y se completó solo.</Aviso>}
           {!dev && (
             <Aviso>
-              Si el <b>{celular}</b> tiene una cuenta en VendiGo, te llegó un SMS con el código (vence en 10 minutos). Por seguridad no decimos si un número tiene cuenta o no.
+              {porCorreo
+                ? "Si tienes una cuenta en VendiGo, te llegó un correo con el código (vence en 10 minutos). Revisa también la carpeta de spam. Por seguridad no decimos si un dato tiene cuenta o no."
+                : `Si el ${celular} tiene una cuenta en VendiGo, te llegó un SMS con el código (vence en 10 minutos). Por seguridad no decimos si un número tiene cuenta o no.`}
             </Aviso>
           )}
           <Campo etiqueta="Código de 6 dígitos">

@@ -21,12 +21,19 @@ func (m *Modulo) estadoMFA(w http.ResponseWriter, r *http.Request) error {
 	u, _ := httpx.UsuarioDe(r.Context())
 	var activo bool
 	var respaldo []string
-	var metodo, celular string
-	if err := m.app.DB.QueryRowContext(r.Context(), `SELECT totp_activo, totp_respaldo, mfa_metodo, celular FROM usuarios WHERE id=$1`, u.ID).
-		Scan(&activo, pq.Array(&respaldo), &metodo, &celular); err != nil {
+	var metodo, celular, correo string
+	if err := m.app.DB.QueryRowContext(r.Context(), `SELECT totp_activo, totp_respaldo, mfa_metodo, celular, COALESCE(email,'') FROM usuarios WHERE id=$1`, u.ID).
+		Scan(&activo, pq.Array(&respaldo), &metodo, &celular, &correo); err != nil {
 		return err
 	}
-	httpx.OK(w, map[string]any{"activo": activo, "metodo": metodo, "respaldo_restantes": len(respaldo), "obligatoria": u.Rol == "admin", "celular": cuentas.Ocultar(celular)})
+	ocultoCorreo := ""
+	if correo != "" {
+		ocultoCorreo = cuentas.OcultarCorreo(correo)
+	}
+	httpx.OK(w, map[string]any{"activo": activo, "metodo": metodo, "respaldo_restantes": len(respaldo), "obligatoria": u.Rol == "admin",
+		"celular": cuentas.Ocultar(celular), "correo": ocultoCorreo,
+		// El SMS solo se ofrece si está activo (es de pago); el correo, si la cuenta tiene uno.
+		"sms_disponible": m.app.Cfg.OTPCanal == "sms"})
 	return nil
 }
 
@@ -79,7 +86,7 @@ func (m *Modulo) activarMFA(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	m.app.Auditar(ctx, m.app.DB, u.ID, "activar_mfa", "usuario", u.ID, nil)
-	avisoSeguridad(ctx, m.app.DB, u.ID, "Activaste la verificación en dos pasos", "Desde ahora, al ingresar te pediremos el código de tu app de autenticación.")
+	m.alertar(ctx, m.app.DB, u.ID, "Activaste la verificación en dos pasos", "Desde ahora, al ingresar te pediremos el código de tu app de autenticación.")
 	httpx.OK(w, map[string]any{"codigos_respaldo": codigos})
 	return nil
 }
@@ -109,7 +116,7 @@ func (m *Modulo) desactivarMFA(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	m.app.Auditar(ctx, m.app.DB, u.ID, "desactivar_mfa", "usuario", u.ID, nil)
-	avisoSeguridad(ctx, m.app.DB, u.ID, "Desactivaste la verificación en dos pasos", "Si no fuiste tú, cambia tu contraseña de inmediato.")
+	m.alertar(ctx, m.app.DB, u.ID, "Desactivaste la verificación en dos pasos", "Ya no se pide un código al ingresar a tu cuenta.")
 	httpx.OK(w, map[string]string{"mensaje": "Desactivaste la verificación en dos pasos."})
 	return nil
 }
@@ -166,14 +173,41 @@ func (m *Modulo) ConfirmarPaso(ctx context.Context, usuarioID, codigo string) er
 	})
 }
 
-// codigoConfirmar envía por SMS un código para confirmar una acción delicada (segundo paso por SMS).
+// codigoConfirmar envía un código para activar el segundo paso por SMS o correo, o para confirmar una acción
+// delicada con ese método. POST /me/codigo {metodo?}: sin método, usa el de la cuenta.
 func (m *Modulo) codigoConfirmar(w http.ResponseWriter, r *http.Request) error {
-	u, _ := httpx.UsuarioDe(r.Context())
-	var celular string
-	if err := m.app.DB.QueryRowContext(r.Context(), `SELECT celular FROM usuarios WHERE id=$1`, u.ID).Scan(&celular); err != nil {
+	var in struct {
+		Metodo string `json:"metodo"`
+	}
+	_ = httpx.Leer(r, &in) // el cuerpo es opcional
+	ctx := r.Context()
+	u, _ := httpx.UsuarioDe(ctx)
+	var celular, correo, metodo string
+	var activo bool
+	if err := m.app.DB.QueryRowContext(ctx, `SELECT celular, COALESCE(email,''), mfa_metodo, totp_activo FROM usuarios WHERE id=$1`, u.ID).
+		Scan(&celular, &correo, &metodo, &activo); err != nil {
 		return err
 	}
-	return m.enviarOTP(w, r, celular, "confirmar", map[string]any{"celular": cuentas.Ocultar(celular)})
+	if in.Metodo == "correo" || in.Metodo == "sms" {
+		metodo = in.Metodo
+	} else if !activo {
+		metodo = "sms"
+	}
+	canal := m.canalDeMetodo(metodo)
+	codigo, destino, err := m.generarOTPPor(ctx, celular, "confirmar", canal, correo)
+	if err != nil {
+		return err
+	}
+	visible := "sms"
+	if canal == "correo" {
+		visible = "correo"
+	}
+	resp := map[string]any{"mensaje": "Te enviamos un código de 6 dígitos.", "celular": destino, "destino": destino, "canal": visible}
+	if m.app.Cfg.MostrarCodigoDev() {
+		resp["codigo_dev"] = codigo
+	}
+	httpx.OK(w, resp)
+	return nil
 }
 
 // activarSMS activa el segundo paso por SMS con el código que llegó al celular (POST /me/codigo).
@@ -185,17 +219,25 @@ func (m *Modulo) activarSMS(w http.ResponseWriter, r *http.Request) error {
 	}
 	var in struct {
 		Codigo string `json:"codigo"`
+		Metodo string `json:"metodo"` // "sms" (por defecto) o "correo"
 	}
 	if err := httpx.Leer(r, &in); err != nil {
 		return err
 	}
+	metodo := "sms"
+	if in.Metodo == "correo" {
+		metodo = "correo"
+	}
 	var activo bool
-	var celular string
-	if err := m.app.DB.QueryRowContext(ctx, `SELECT totp_activo, celular FROM usuarios WHERE id=$1`, u.ID).Scan(&activo, &celular); err != nil {
+	var celular, correo string
+	if err := m.app.DB.QueryRowContext(ctx, `SELECT totp_activo, celular, COALESCE(email,'') FROM usuarios WHERE id=$1`, u.ID).Scan(&activo, &celular, &correo); err != nil {
 		return err
 	}
 	if activo {
 		return httpx.Conflicto("mfa_activa", "Ya tienes activa la verificación en dos pasos.")
+	}
+	if metodo == "correo" && correo == "" {
+		return httpx.Invalido("Primero agrega un correo a tu cuenta.")
 	}
 	codigos, huellas := seguridad.NuevosRespaldos()
 	err := m.app.EnTransaccion(ctx, func(tx *sql.Tx) error {
@@ -205,19 +247,29 @@ func (m *Modulo) activarSMS(w http.ResponseWriter, r *http.Request) error {
 			}
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE usuarios SET totp_activo=true, mfa_metodo='sms', totp_secreto_cifrado=NULL, totp_pendiente_cifrado=NULL,
-			totp_ultimo_paso=0, totp_respaldo=$2 WHERE id=$1`, u.ID, pq.Array(huellas)); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE usuarios SET totp_activo=true, mfa_metodo=$3, totp_secreto_cifrado=NULL, totp_pendiente_cifrado=NULL,
+			totp_ultimo_paso=0, totp_respaldo=$2 WHERE id=$1`, u.ID, pq.Array(huellas), metodo); err != nil {
 			return err
 		}
-		m.app.Auditar(ctx, tx, u.ID, "activar_mfa", "usuario", u.ID, map[string]string{"metodo": "sms"})
-		avisoSeguridad(ctx, tx, u.ID, "Activaste la verificación en dos pasos", "Desde ahora, al ingresar te enviaremos un código por SMS.")
+		m.app.Auditar(ctx, tx, u.ID, "activar_mfa", "usuario", u.ID, map[string]string{"metodo": metodo})
 		return nil
 	})
 	if err != nil {
 		return err
 	}
+	por := map[string]string{"sms": "por SMS", "correo": "a tu correo"}[metodo]
+	m.alertar(ctx, m.app.DB, u.ID, "Activaste la verificación en dos pasos", "Desde ahora, al ingresar te enviaremos un código "+por+".")
 	httpx.OK(w, map[string]any{"codigos_respaldo": codigos})
 	return nil
+}
+
+// canalDeMetodo dice por dónde sale el código del segundo paso: "correo" siempre al correo; "sms" por SMS si
+// está activo y, si no (SMS apagado por costo), por el canal que sí funciona (correo, o consola en pruebas).
+func (m *Modulo) canalDeMetodo(metodo string) string {
+	if metodo == "correo" {
+		return "correo"
+	}
+	return m.app.Cfg.OTPCanal
 }
 
 // nuevosRespaldos reemplaza los códigos de respaldo (los anteriores dejan de servir).
@@ -250,7 +302,7 @@ func (m *Modulo) nuevosRespaldos(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	m.app.Auditar(ctx, m.app.DB, u.ID, "nuevos_codigos_respaldo", "usuario", u.ID, nil)
-	avisoSeguridad(ctx, m.app.DB, u.ID, "Generaste nuevos códigos de respaldo", "Los códigos anteriores ya no sirven. Si no fuiste tú, cambia tu contraseña.")
+	m.alertar(ctx, m.app.DB, u.ID, "Generaste nuevos códigos de respaldo", "Los códigos de respaldo anteriores ya no sirven.")
 	httpx.OK(w, map[string]any{"codigos_respaldo": codigos})
 	return nil
 }

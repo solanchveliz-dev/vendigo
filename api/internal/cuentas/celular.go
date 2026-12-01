@@ -56,8 +56,11 @@ func Aplicar(ctx context.Context, tx *sql.Tx, app *core.App, c Cambio) (string, 
 	if c.QuitarDosPasos {
 		dosPasos = `, totp_activo=false, mfa_metodo='app', totp_secreto_cifrado=NULL, totp_pendiente_cifrado=NULL, totp_respaldo='{}', totp_ultimo_paso=0`
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE usuarios SET celular=$2, celular_verificado=true, intentos_fallidos=0, bloqueado_hasta=NULL`+dosPasos+` WHERE id::text=$1`,
-		c.UsuarioID, c.Nuevo); err != nil {
+	// El número nuevo queda "verificado" solo si el código llegó a ese número (SMS, o consola en pruebas). Con el código por
+	// correo se comprobó la cuenta, no el celular (y un celular verificado permite unir pedidos antiguos).
+	if _, err := tx.ExecContext(ctx, `UPDATE usuarios SET celular=$2, celular_verificado=$3,
+		email_verificado = email_verificado OR (NOT $3 AND email IS NOT NULL), intentos_fallidos=0, bloqueado_hasta=NULL`+dosPasos+` WHERE id::text=$1`,
+		c.UsuarioID, c.Nuevo, app.Cfg.OTPCanal != "correo"); err != nil {
 		return "", err
 	}
 	// Sesiones: se cierran todas menos la del equipo que hizo el cambio (si lo hizo con sesión).
@@ -197,4 +200,13 @@ func recortar(s string, n int) string {
 		return s
 	}
 	return string(r[:n]) + "…"
+}
+
+// OcultarCorreo deja ver solo la primera letra y el dominio: "naomi@gmail.com" → "n•••@gmail.com".
+func OcultarCorreo(c string) string {
+	i := strings.Index(c, "@")
+	if i < 1 {
+		return "•••"
+	}
+	return c[:1] + "•••" + c[i:]
 }

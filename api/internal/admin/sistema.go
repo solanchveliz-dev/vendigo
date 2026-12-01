@@ -21,7 +21,7 @@ func (m *Modulo) sistema(w http.ResponseWriter, r *http.Request) error {
 		FROM sms_salientes WHERE creado_en > now() - interval '24 hours'`).Scan(&pendientes, &enviados, &fallidos)
 	httpx.OK(w, map[string]any{
 		"entorno":     m.app.Cfg.Entorno,
-		"sms":         map[string]any{"real": m.app.Cfg.OTPCanal == "sms", "pendientes_24h": pendientes, "enviados_24h": enviados, "con_error_24h": fallidos},
+		"sms":         map[string]any{"real": m.app.Cfg.OTPCanal == "sms", "proveedor": m.app.Cfg.SMSProveedor, "pendientes_24h": pendientes, "enviados_24h": enviados, "con_error_24h": fallidos},
 		"ia":          map[string]any{"real": m.app.Cfg.IAProveedor != "simulado", "proveedor": m.app.Cfg.IAProveedor, "modelo": m.app.Cfg.IAModelo},
 		"mercadopago": map[string]any{"configurado": m.app.Cfg.MercadoPagoListo(), "prueba": m.app.Cfg.MPPrueba},
 	})
@@ -48,9 +48,9 @@ func (m *Modulo) smsPrueba(w http.ResponseWriter, r *http.Request) error {
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
 	if err := m.app.Avisos.EnviarTexto(ctx, in.Celular, "VendiGo: SMS de prueba. Si te llegó, los avisos por SMS funcionan."); err != nil {
-		return httpx.Conflicto("sms_error", "Amazon SNS no envió el SMS: "+err.Error())
+		return httpx.Conflicto("sms_error", "El SMS no salió: "+err.Error())
 	}
 	m.app.Auditar(r.Context(), m.app.DB, adminID(r.Context()), "sms_prueba", "sistema", "", map[string]string{"celular": "•••••" + in.Celular[5:]})
-	httpx.OK(w, map[string]string{"mensaje": "Amazon SNS aceptó el SMS. Debe llegar en unos segundos."})
+	httpx.OK(w, map[string]string{"mensaje": "El proveedor de SMS ("+m.app.Cfg.SMSProveedor+") aceptó el mensaje. Debe llegar en unos segundos."})
 	return nil
 }

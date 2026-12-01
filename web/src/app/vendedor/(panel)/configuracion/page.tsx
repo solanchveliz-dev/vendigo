@@ -10,6 +10,7 @@ import { DosPasos } from "@/components/dos-pasos";
 import { CambiarNumero } from "@/components/cambiar-numero";
 import { FormasDeEntrar } from "@/components/formas-de-entrar";
 import { Boton, Campo, Cargando, Entrada, Modal, cn, useAvisar } from "@/components/ui";
+import { CampoCorreo } from "@/components/cambiar-correo";
 
 type Ajustes = { ruc: string; pausada: boolean; avisos: { pedidos: boolean; consultas: boolean; inventario: boolean } };
 type Sesiones = { abiertas: number; password_cambiado_en: string };
@@ -66,14 +67,12 @@ function Cuenta({ ajustes, alGuardar }: { ajustes: Ajustes; alGuardar: () => voi
   const yo = useApi<Usuario>("/me");
   const avisar = useAvisar();
   const [nombre, setNombre] = useState("");
-  const [correo, setCorreo] = useState("");
   const [ruc, setRuc] = useState(ajustes.ruc);
   const [guardando, setGuardando] = useState(false);
 
   useEffect(() => {
     if (yo.datos) {
       setNombre(yo.datos.nombre);
-      setCorreo(yo.datos.email ?? "");
     }
   }, [yo.datos]);
 
@@ -83,7 +82,8 @@ function Cuenta({ ajustes, alGuardar }: { ajustes: Ajustes; alGuardar: () => voi
     e.preventDefault();
     setGuardando(true);
     try {
-      await api.put("/me", { nombre, email: correo });
+      // El correo se cambia aparte (con contraseña y código): aquí se envía el actual.
+      await api.put("/me", { nombre, email: yo.datos?.email ?? "" });
       await api.put("/vendedor/tienda/ajustes", { ruc });
       avisar("Cuenta actualizada.");
       alGuardar();
@@ -100,9 +100,7 @@ function Cuenta({ ajustes, alGuardar }: { ajustes: Ajustes; alGuardar: () => voi
         <Campo etiqueta="Nombre">
           <Entrada value={nombre} onChange={(e) => setNombre(e.target.value)} required minLength={3} autoComplete="name" />
         </Campo>
-        <Campo etiqueta="Correo">
-          <Entrada type="email" value={correo} onChange={(e) => setCorreo(e.target.value)} autoComplete="email" placeholder="tucorreo@ejemplo.com" />
-        </Campo>
+        <CampoCorreo correo={yo.datos.email ?? ""} alCambiar={() => yo.recargar()} />
         <Campo etiqueta="RUC (opcional)" ayuda="Para tus comprobantes">
           <Entrada value={ruc} onChange={(e) => setRuc(e.target.value.replace(/\D/g, "").slice(0, 11))} inputMode="numeric" placeholder="11 dígitos" />
         </Campo>

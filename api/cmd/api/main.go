@@ -58,14 +58,17 @@ func main() {
 			slog.Warn("no se pudieron preparar los buckets locales", "err", err)
 		}
 	}
-	var notificador core.Notificador = core.NotificadorConsola{}
-	if cfg.OTPCanal == "sms" {
-		if notificador, err = avisos.NuevoSNS(ctx, cfg.SMSRegion); err != nil {
-			slog.Error("sms", "err", err)
-			os.Exit(1)
-		}
+	notificador, err := avisos.Elegir(ctx, cfg)
+	if err != nil {
+		slog.Error("sms", "err", err)
+		os.Exit(1)
 	}
-	app := &core.App{Cfg: cfg, DB: conexion, Cifrador: cif, Archivos: almacen, Avisos: notificador}
+	correo, err := avisos.ElegirCorreo(cfg)
+	if err != nil {
+		slog.Error("correo", "err", err)
+		os.Exit(1)
+	}
+	app := &core.App{Cfg: cfg, DB: conexion, Cifrador: cif, Archivos: almacen, Avisos: notificador, Correo: correo}
 
 	// En local (APP_ENV=dev) la API hace también las tareas del worker, para no tener que levantarlo aparte:
 	// confirmación automática de envíos de 7 días y bandeja de SMS. En el servidor las hace el worker.

@@ -38,6 +38,9 @@ export async function GET(req: NextRequest) {
     // Persona nueva: falta elegir comprar o vender. El registro viaja en una cookie httpOnly, no en la URL.
     const q = new URLSearchParams({ nombre: d.nombre ?? "" });
     if (ida.rol === "comprador" || ida.rol === "vendedor") q.set("rol", ida.rol);
+    // A dónde volver después (por ejemplo, el checkout donde estaba comprando).
+    const volver = rutaSegura(ida.destino, "");
+    if (volver && !volver.startsWith("/vendedor")) q.set("siguiente", volver);
     const res = NextResponse.redirect(`${base}/registro/google?${q}`);
     res.cookies.set(COOKIE_G_REGISTRO, d.registro, opcionesCookie(1800));
     limpiarCookiesGoogle(res);

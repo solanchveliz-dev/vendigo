@@ -2,17 +2,17 @@
 
 import { useState } from "react";
 import QRCode from "qrcode";
-import { MessageSquare, Smartphone } from "lucide-react";
+import { Mail, MessageSquare, Smartphone } from "lucide-react";
 import { api, ErrorApi, useApi } from "@/lib/api";
 import { formatearCodigo } from "@/lib/codigo-seguridad";
 import { Aviso, Boton, Campo, Entrada, EntradaClave, Insignia, Modal, cn, useAvisar } from "@/components/ui";
 
-type Estado = { activo: boolean; metodo: "app" | "sms"; respaldo_restantes: number; obligatoria: boolean; celular: string };
+type Estado = { activo: boolean; metodo: "app" | "sms" | "correo"; respaldo_restantes: number; obligatoria: boolean; celular: string; correo: string; sms_disponible: boolean };
 type Paso = "" | "elegir" | "qr" | "sms" | "codigos" | "quitar" | "nuevos";
 
 const NOTA_RESPALDO = "Al terminar te daremos 8 códigos de respaldo para entrar si un día pierdes tu celular.";
 
-// Fila de Configuración → Seguridad: activar el segundo paso con la app o por SMS, renovar los códigos de
+// Fila de Configuración → Seguridad: activar el segundo paso con la app, por correo o por SMS, renovar los códigos de
 // respaldo o desactivarlo (para administradores es obligatorio y siempre con la app).
 export function DosPasos({ Fila }: { Fila: (p: { titulo: string; detalle?: string; children: React.ReactNode }) => React.ReactElement }) {
   const { datos, recargar } = useApi<Estado>("/me/mfa");
@@ -24,6 +24,8 @@ export function DosPasos({ Fila }: { Fila: (p: { titulo: string; detalle?: strin
   const [codigos, setCodigos] = useState<string[]>([]);
   const [guardados, setGuardados] = useState(false);
   const [smsEnviado, setSmsEnviado] = useState("");
+  // Al activar con un código: por dónde se envía ("correo" o "sms").
+  const [via, setVia] = useState<"sms" | "correo">("correo");
   const [error, setError] = useState("");
   const [enviando, setEnviando] = useState(false);
 
@@ -47,11 +49,11 @@ export function DosPasos({ Fila }: { Fila: (p: { titulo: string; detalle?: strin
     }
   }
 
-  // Envía un código por SMS al celular de la cuenta (para activar por SMS o confirmar con ese método).
-  async function enviarSMS() {
+  // Envía un código (por SMS o al correo) para activar con ese método o confirmar con el método de la cuenta.
+  async function enviarSMS(metodo?: "sms" | "correo") {
     setError("");
     try {
-      const r = await api.post<{ celular: string; codigo_dev?: string }>("/me/codigo");
+      const r = await api.post<{ celular: string; codigo_dev?: string }>("/me/codigo", metodo ? { metodo } : {});
       setSmsEnviado(r.celular);
       if (r.codigo_dev) setCodigo(r.codigo_dev);
     } catch (e) {
@@ -59,9 +61,10 @@ export function DosPasos({ Fila }: { Fila: (p: { titulo: string; detalle?: strin
     }
   }
 
-  function elegirSMS() {
+  function elegirCodigo(metodo: "sms" | "correo") {
     abrir("sms");
-    void enviarSMS();
+    setVia(metodo);
+    void enviarSMS(metodo);
   }
 
   async function llamar(ruta: string, cuerpo: object, alTerminar: (r: { codigos_respaldo?: string[]; mensaje?: string }) => void) {
@@ -86,7 +89,7 @@ export function DosPasos({ Fila }: { Fila: (p: { titulo: string; detalle?: strin
   function enviar(e: React.FormEvent) {
     e.preventDefault();
     if (paso === "qr") void llamar("/me/mfa/activar", { codigo }, mostrarCodigos);
-    if (paso === "sms") void llamar("/me/mfa/sms", { codigo }, mostrarCodigos);
+    if (paso === "sms") void llamar("/me/mfa/sms", { codigo, metodo: via }, mostrarCodigos);
     if (paso === "nuevos") void llamar("/me/mfa/respaldo", { password: clave, codigo }, mostrarCodigos);
     if (paso === "quitar")
       void llamar("/me/mfa/desactivar", { password: clave, codigo }, (r) => {
@@ -114,10 +117,12 @@ export function DosPasos({ Fila }: { Fila: (p: { titulo: string; detalle?: strin
     v.print();
   }
 
-  const porSMS = datos.metodo === "sms";
+  const porSMS = datos.metodo === "sms" || datos.metodo === "correo"; // con un código que se envía
+  const porCorreo = datos.metodo === "correo";
+  const dondeLlega = porCorreo ? `a tu correo ${datos.correo}` : `por SMS al ${datos.celular}`;
   const detalle = datos.activo
-    ? `${porSMS ? `Al ingresar te enviamos un código por SMS al ${datos.celular}.` : "Al ingresar te pedimos el código de tu app."} Te quedan ${datos.respaldo_restantes} códigos de respaldo.`
-    : "Recomendado: además de tu contraseña, te pediremos un código al ingresar (con una app o por SMS).";
+    ? `${porSMS ? `Al ingresar te enviamos un código ${dondeLlega}.` : "Al ingresar te pedimos el código de tu app."} Te quedan ${datos.respaldo_restantes} códigos de respaldo.`
+    : `Recomendado: además de tu contraseña, te pediremos un código al ingresar (con una app${datos.correo ? " o por correo" : ""}${datos.sms_disponible ? " o por SMS" : ""}).`;
 
   // Confirmar con contraseña + código (para renovar los códigos o desactivar).
   const confirmar = (
@@ -125,12 +130,12 @@ export function DosPasos({ Fila }: { Fila: (p: { titulo: string; detalle?: strin
       <Campo etiqueta="Tu contraseña">
         <EntradaClave value={clave} onChange={(e) => setClave(e.target.value)} autoComplete="current-password" required />
       </Campo>
-      <Campo etiqueta={porSMS ? "Código del SMS (o un código de respaldo)" : "Código de tu app (o un código de respaldo)"}>
+      <Campo etiqueta={porCorreo ? "Código del correo (o un código de respaldo)" : porSMS ? "Código del SMS (o un código de respaldo)" : "Código de tu app (o un código de respaldo)"}>
         <Entrada value={codigo} onChange={(e) => setCodigo(formatearCodigo(e.target.value))} autoComplete="one-time-code" placeholder="000000 o XXXXX-XXXXX" required />
       </Campo>
       {porSMS && (
-        <button type="button" onClick={enviarSMS} className="text-sm font-semibold text-pino hover:underline">
-          {smsEnviado ? `Enviado al ${smsEnviado}. Enviar otro` : "Enviarme el código por SMS"}
+        <button type="button" onClick={() => enviarSMS()} className="text-sm font-semibold text-pino hover:underline">
+          {smsEnviado ? `Enviado a ${smsEnviado}. Enviar otro` : porCorreo ? "Enviarme el código al correo" : "Enviarme el código por SMS"}
         </button>
       )}
     </>
@@ -140,7 +145,7 @@ export function DosPasos({ Fila }: { Fila: (p: { titulo: string; detalle?: strin
     <>
       <Fila titulo="Verificación en dos pasos" detalle={detalle}>
         <div className="flex flex-wrap items-center justify-end gap-2">
-          {datos.activo && <Insignia tono="ok">{porSMS ? "Activa por SMS" : "Activa con app"}</Insignia>}
+          {datos.activo && <Insignia tono="ok">{porCorreo ? "Activa por correo" : porSMS ? "Activa por SMS" : "Activa con app"}</Insignia>}
           {datos.obligatoria && <Insignia tono="pino">Obligatoria</Insignia>}
           {datos.activo ? (
             <>
@@ -156,7 +161,12 @@ export function DosPasos({ Fila }: { Fila: (p: { titulo: string; detalle?: strin
       <Modal abierto={paso === "elegir"} onCerrar={() => setPaso("")} titulo="¿Cómo quieres recibir tu código?">
         <div className="space-y-3">
           <Opcion icono={Smartphone} titulo="Con una app (recomendado)" texto="Google Authenticator o Microsoft Authenticator. Es la más segura y funciona sin señal." onClick={elegirApp} />
-          <Opcion icono={MessageSquare} titulo="Por SMS" texto="Te enviamos un código a tu celular cada vez que ingreses. No instalas nada." onClick={elegirSMS} />
+          {datos.correo && (
+            <Opcion icono={Mail} titulo="Por correo" texto={`Te enviamos un código a ${datos.correo} cada vez que ingreses. No instalas nada.`} onClick={() => elegirCodigo("correo")} />
+          )}
+          {datos.sms_disponible && (
+            <Opcion icono={MessageSquare} titulo="Por SMS" texto="Te enviamos un código a tu celular cada vez que ingreses. No instalas nada." onClick={() => elegirCodigo("sms")} />
+          )}
           <p className="text-xs text-gris">{NOTA_RESPALDO}</p>
         </div>
       </Modal>
@@ -180,14 +190,14 @@ export function DosPasos({ Fila }: { Fila: (p: { titulo: string; detalle?: strin
         </form>
       </Modal>
 
-      <Modal abierto={paso === "sms"} onCerrar={() => setPaso("")} titulo="Activar por SMS">
+      <Modal abierto={paso === "sms"} onCerrar={() => setPaso("")} titulo={via === "correo" ? "Activar por correo" : "Activar por SMS"}>
         <form onSubmit={enviar} className="space-y-4 text-sm">
           <p className="text-gris">
-            {smsEnviado ? <>Te enviamos un código de 6 dígitos al <b className="text-tinta">{smsEnviado}</b>. Escríbelo para activar.</> : "Enviando el código a tu celular…"}
+            {smsEnviado ? <>Te enviamos un código de 6 dígitos a <b className="text-tinta">{smsEnviado}</b>. Escríbelo para activar.</> : via === "correo" ? "Enviando el código a tu correo…" : "Enviando el código a tu celular…"}
           </p>
           {error && <Aviso tono="error">{error}</Aviso>}
           <Entrada value={codigo} onChange={(e) => setCodigo(e.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" placeholder="000000" aria-label="Código de 6 dígitos" className="h-14 text-center font-display text-2xl tracking-[0.4em]" />
-          <button type="button" onClick={enviarSMS} className="text-sm font-semibold text-pino hover:underline">Enviar otro código</button>
+          <button type="button" onClick={() => enviarSMS(via)} className="text-sm font-semibold text-pino hover:underline">Enviar otro código</button>
           <p className="text-xs text-gris">{NOTA_RESPALDO}</p>
           <div className="flex justify-between gap-2">
             <Boton type="button" variante="fantasma" onClick={() => abrir("elegir")}>Elegir otra forma</Boton>

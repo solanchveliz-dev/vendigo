@@ -18,6 +18,20 @@ type App struct {
 	Cifrador *seguridad.Cifrador
 	Archivos Almacen
 	Avisos   Notificador
+	Correo   Correo
+}
+
+// Correo envía correos (códigos de verificación y enlaces de seguimiento).
+type Correo interface {
+	Enviar(ctx context.Context, para, asunto, texto string) error
+}
+
+// CorreoConsola escribe el correo en la consola en vez de enviarlo. Solo para desarrollo.
+type CorreoConsola struct{}
+
+func (CorreoConsola) Enviar(_ context.Context, para, asunto, texto string) error {
+	slog.Info("correo (solo desarrollo)", "para", para, "asunto", asunto, "texto", texto)
+	return nil
 }
 
 // Almacen abstrae el almacenamiento de archivos (Amazon S3 o MinIO).

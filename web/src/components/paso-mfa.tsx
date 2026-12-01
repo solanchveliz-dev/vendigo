@@ -8,7 +8,7 @@ import { api, ErrorApi, sesion } from "@/lib/api";
 import type { Usuario } from "@/lib/tipos";
 import { formatearRespaldo, respaldoCompleto } from "@/lib/codigo-seguridad";
 
-export type DesafioMFA = { mfa: "configurar" | "codigo" | "sms"; desafio: string; secreto?: string; otpauth_url?: string; cuenta: string; celular?: string; codigo_dev?: string };
+export type DesafioMFA = { mfa: "configurar" | "codigo" | "sms"; desafio: string; secreto?: string; otpauth_url?: string; cuenta: string; celular?: string; canal?: "sms" | "correo"; codigo_dev?: string };
 
 // Segundo paso del ingreso de administradores: código de la app de autenticación (TOTP).
 export function PasoMFA({ d, alTerminar, alVolver }: { d: DesafioMFA; alTerminar: (u: Usuario) => void; alVolver: () => void }) {
@@ -20,7 +20,8 @@ export function PasoMFA({ d, alTerminar, alVolver }: { d: DesafioMFA; alTerminar
   const [cargando, setCargando] = useState(false);
   const [codigos, setCodigos] = useState<{ lista: string[]; usuario: Usuario } | null>(null);
   const configurar = d.mfa === "configurar";
-  const porSMS = d.mfa === "sms";
+  const porSMS = d.mfa === "sms"; // código enviado (por SMS o al correo)
+  const porCorreo = porSMS && d.canal === "correo";
 
   async function reenviar() {
     setError("");
@@ -80,7 +81,9 @@ export function PasoMFA({ d, alTerminar, alVolver }: { d: DesafioMFA; alTerminar
             : respaldo
               ? "Escribe uno de tus códigos de respaldo (XXXXX-XXXXX)."
               : porSMS
-                ? `Te enviamos un código de 6 dígitos por SMS al ${d.celular ?? "celular de tu cuenta"}.`
+                ? porCorreo
+                  ? `Te enviamos un código de 6 dígitos a tu correo ${d.celular ?? ""}. Si no lo ves, revisa la carpeta de spam.`
+                  : `Te enviamos un código de 6 dígitos por SMS al ${d.celular ?? "celular de tu cuenta"}.`
                 : "Abre tu app de autenticación y escribe el código de 6 dígitos de VendiGo."}
         </p>
       </div>
@@ -111,7 +114,7 @@ export function PasoMFA({ d, alTerminar, alVolver }: { d: DesafioMFA; alTerminar
       )}
 
       {error && <Aviso tono="error">{error}</Aviso>}
-      {porSMS && d.codigo_dev && !respaldo && <Aviso>Modo de prueba: el SMS no se envía y el código se completó solo.</Aviso>}
+      {porSMS && d.codigo_dev && !respaldo && <Aviso>Modo de prueba: el código no se envía y se completó solo.</Aviso>}
       <div className="relative">
         {!respaldo && <Smartphone className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-gris" />}
         <Entrada
@@ -140,7 +143,7 @@ export function PasoMFA({ d, alTerminar, alVolver }: { d: DesafioMFA; alTerminar
         <button type="button" onClick={alVolver} className="font-semibold text-gris hover:text-tinta">Volver</button>
         {!configurar && (
           <button type="button" onClick={() => { setRespaldo(!respaldo); setCodigo(""); setError(""); }} className="font-semibold text-pino hover:underline">
-            {respaldo ? (porSMS ? "Usar el código del SMS" : "Usar la app") : "Usar un código de respaldo"}
+            {respaldo ? (porCorreo ? "Usar el código del correo" : porSMS ? "Usar el código del SMS" : "Usar la app") : "Usar un código de respaldo"}
           </button>
         )}
       </div>

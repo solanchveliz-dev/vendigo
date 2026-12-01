@@ -31,7 +31,22 @@ type Config struct {
 	BucketPrivado  string
 	MediaPublicURL string // bucket público de S3 o MinIO
 
-	OTPCanal string // log (pruebas) o sms (Amazon SNS)
+	// OTPCanal: por dónde llega el código de 6 dígitos.
+	// log (pruebas: se ve en la consola y la web lo completa), correo (al correo de la persona) o sms (al celular).
+	OTPCanal string
+	// Correo saliente (SMTP). Con Gmail: smtp.gmail.com, puerto 587 y una contraseña de aplicación.
+	SMTPHost    string
+	SMTPPuerto  string
+	SMTPUsuario string
+	SMTPClave   string
+	CorreoDesde string
+	// Con OTP_CANAL=sms: por dónde salen. twilio (TWILIO_*) o sns (Amazon SNS).
+	SMSProveedor   string
+	TwilioSID      string
+	TwilioToken    string
+	TwilioDesde    string // número de Twilio en formato +1...
+	TwilioServicio string // o un Messaging Service SID (MG...)
+	TwilioURL      string
 
 	IAProveedor string // simulado (sin costo), gemini (plan gratuito de Google) o bedrock (AWS)
 	GeminiClave string // GEMINI_API_KEY: se saca gratis en aistudio.google.com
@@ -68,8 +83,8 @@ func (c Config) MercadoPagoListo() bool { return c.MPClientID != "" && c.MPClien
 func (c Config) EsDev() bool { return c.Entorno == "dev" }
 
 // MostrarCodigoDev: en pruebas locales sin SMS la API devuelve el código OTP para completarlo solo.
-// Con OTP_CANAL=sms el código llega únicamente al celular, aunque el entorno sea dev.
-func (c Config) MostrarCodigoDev() bool { return c.EsDev() && c.OTPCanal != "sms" }
+// Solo con OTP_CANAL=log la web recibe el código (pruebas). Con correo o sms llega únicamente a la persona, aunque el entorno sea dev.
+func (c Config) MostrarCodigoDev() bool { return c.EsDev() && c.OTPCanal == "log" }
 
 // ConSimulador: las rutas /dev que simulan al comprador existen en local o si se activan a propósito en el servidor.
 func (c Config) ConSimulador() bool { return c.EsDev() || c.DemoComprador }
@@ -88,6 +103,12 @@ func (c Config) Validar() error {
 	// Pedir la IA real sin clave es un error en cualquier entorno: mejor avisar al arrancar que fallar en la demo.
 	if c.IAProveedor == "gemini" && c.GeminiClave == "" {
 		return fmt.Errorf("IA_PROVEEDOR=gemini necesita GEMINI_API_KEY (se saca gratis en aistudio.google.com)")
+	}
+	if c.OTPCanal == "correo" && !c.EsDev() && c.Entorno != "test" && (c.SMTPUsuario == "" || c.SMTPClave == "") {
+		return fmt.Errorf("OTP_CANAL=correo necesita SMTP_USUARIO y SMTP_CLAVE (con Gmail, una contraseña de aplicación)")
+	}
+	if c.OTPCanal == "sms" && c.SMSProveedor == "twilio" && (c.TwilioSID == "" || c.TwilioToken == "" || (c.TwilioDesde == "" && c.TwilioServicio == "")) {
+		return fmt.Errorf("SMS_PROVEEDOR=twilio necesita TWILIO_SID, TWILIO_TOKEN y TWILIO_DESDE (o TWILIO_SERVICIO)")
 	}
 	if c.EsDev() || c.Entorno == "test" {
 		return nil
@@ -124,6 +145,17 @@ func Carga() Config {
 		BucketPrivado:   env("S3_BUCKET_PRIVADO", "vendigo-privado"),
 		MediaPublicURL:  strings.TrimRight(env("MEDIA_PUBLIC_URL", "http://localhost:9000/vendigo-publico"), "/"),
 		OTPCanal:        env("OTP_CANAL", "log"),
+		SMTPHost:        env("SMTP_HOST", "smtp.gmail.com"),
+		SMTPPuerto:      env("SMTP_PUERTO", "587"),
+		SMTPUsuario:     env("SMTP_USUARIO", ""),
+		SMTPClave:       env("SMTP_CLAVE", ""),
+		CorreoDesde:     env("CORREO_DESDE", ""),
+		SMSProveedor:    env("SMS_PROVEEDOR", "sns"),
+		TwilioSID:       env("TWILIO_SID", ""),
+		TwilioToken:     env("TWILIO_TOKEN", ""),
+		TwilioDesde:     env("TWILIO_DESDE", ""),
+		TwilioServicio:  env("TWILIO_SERVICIO", ""),
+		TwilioURL:       env("TWILIO_URL", ""),
 		IAProveedor:     env("IA_PROVEEDOR", "simulado"),
 		CulqiPublica:    env("CULQI_LLAVE_PUBLICA", ""),
 		CulqiSecreta:    env("CULQI_LLAVE_SECRETA", ""),

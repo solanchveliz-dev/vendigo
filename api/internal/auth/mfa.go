@@ -31,8 +31,9 @@ type respuestaMFA struct {
 	Secreto string `json:"secreto,omitempty"`
 	URL     string `json:"otpauth_url,omitempty"`
 	Cuenta  string `json:"cuenta"`
-	// Solo con "sms": a qué número llegó (oculto) y, en desarrollo, el código.
+	// Solo con "sms" (código por mensaje): a dónde llegó (oculto), por dónde ("sms" o "correo") y, en desarrollo, el código.
 	Celular   string `json:"celular,omitempty"`
+	Canal     string `json:"canal,omitempty"`
 	CodigoDev string `json:"codigo_dev,omitempty"`
 }
 
@@ -47,16 +48,24 @@ func (m *Modulo) desafioMFA(w http.ResponseWriter, r *http.Request, usuarioID st
 	token := seguridad.TokenAleatorio()
 	res := respuestaMFA{MFA: "codigo", Desafio: token, Cuenta: email}
 	var secretoCifrado any
-	if activo && metodo == "sms" && rol != "admin" {
-		// Segundo paso por SMS: se envía el código al celular de la cuenta.
-		codigo, err := m.GenerarOTP(ctx, celular, "ingreso")
+	if activo && (metodo == "sms" || metodo == "correo") && rol != "admin" {
+		// Segundo paso con un código enviado al celular (SMS) o al correo.
+		canal := m.canalDeMetodo(metodo)
+		codigo, destino, err := m.generarOTPPor(ctx, celular, "ingreso", canal, email)
 		if e, ok := err.(*httpx.Error); ok && e.Codigo == "espera_codigo" {
 			err = nil // ya se envió uno hace menos de un minuto y sigue sirviendo
+			destino = cuentas.Ocultar(celular)
+			if canal == "correo" {
+				destino = cuentas.OcultarCorreo(email)
+			}
 		}
 		if err != nil {
 			return err
 		}
-		res.MFA, res.Celular = "sms", cuentas.Ocultar(celular)
+		res.MFA, res.Celular, res.Canal = "sms", destino, "sms"
+		if canal == "correo" {
+			res.Canal = "correo"
+		}
 		if m.app.Cfg.MostrarCodigoDev() {
 			res.CodigoDev = codigo
 		}
@@ -111,7 +120,7 @@ func (m *Modulo) mfa(w http.ResponseWriter, r *http.Request) error {
 			Scan(&cifrado, &ultimo, pq.Array(&respaldo), &metodo, &rol, &celular); err != nil {
 			return err
 		}
-		porSMS := metodo == "sms" && rol != "admin" && pendiente == nil
+		porSMS := (metodo == "sms" || metodo == "correo") && rol != "admin" && pendiente == nil
 
 		configurando := pendiente != nil
 		fuente := cifrado
@@ -176,7 +185,7 @@ func (m *Modulo) mfa(w http.ResponseWriter, r *http.Request) error {
 		}
 		if usoRespaldo {
 			m.app.Auditar(ctx, tx, uid, "usar_codigo_respaldo", "usuario", uid, map[string]int{"quedan": len(respaldo)})
-			avisoSeguridad(ctx, tx, uid, "Usaste un código de respaldo", "Te quedan los demás códigos. Si perdiste tu celular, pide que reinicien tu verificación en dos pasos.")
+			m.alertar(ctx, tx, uid, "Usaste un código de respaldo", "Te quedan los demás códigos. Si perdiste tu celular, pide que reinicien tu verificación en dos pasos.")
 		}
 		_, err = tx.ExecContext(ctx, `DELETE FROM mfa_desafios WHERE token_hash=$1`, seguridad.HashSHA256(in.Desafio))
 		return err
@@ -208,19 +217,33 @@ func (m *Modulo) reenviarMFA(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ctx := r.Context()
-	var celular, metodo string
-	err := m.app.DB.QueryRowContext(ctx, `SELECT u.celular, u.mfa_metodo FROM mfa_desafios d JOIN usuarios u ON u.id=d.usuario_id
-		WHERE d.token_hash=$1 AND d.expira_en > now()`, seguridad.HashSHA256(in.Desafio)).Scan(&celular, &metodo)
+	var celular, metodo, correo string
+	err := m.app.DB.QueryRowContext(ctx, `SELECT u.celular, u.mfa_metodo, COALESCE(u.email,'') FROM mfa_desafios d JOIN usuarios u ON u.id=d.usuario_id
+		WHERE d.token_hash=$1 AND d.expira_en > now()`, seguridad.HashSHA256(in.Desafio)).Scan(&celular, &metodo, &correo)
 	if core.SinFilas(err) {
 		return httpx.NuevoError(http.StatusUnauthorized, "desafio_vencido", "Pasaron más de 5 minutos. Vuelve a ingresar tu celular y contraseña.")
 	}
 	if err != nil {
 		return err
 	}
-	if metodo != "sms" {
+	if metodo != "sms" && metodo != "correo" {
 		return httpx.Invalido("Tu cuenta usa una app de autenticación.")
 	}
-	return m.enviarOTP(w, r, celular, "ingreso", map[string]any{"celular": cuentas.Ocultar(celular)})
+	canal := m.canalDeMetodo(metodo)
+	codigo, destino, err := m.generarOTPPor(ctx, celular, "ingreso", canal, correo)
+	if err != nil {
+		return err
+	}
+	visible := "sms"
+	if canal == "correo" {
+		visible = "correo"
+	}
+	resp := map[string]any{"mensaje": "Te enviamos otro código.", "celular": destino, "canal": visible}
+	if m.app.Cfg.MostrarCodigoDev() {
+		resp["codigo_dev"] = codigo
+	}
+	httpx.OK(w, resp)
+	return nil
 }
 
 // inactividadAdmin: minutos sin uso tras los que se cierra la sesión de un administrador

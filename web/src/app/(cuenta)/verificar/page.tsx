@@ -17,6 +17,9 @@ function Formulario() {
   const params = useSearchParams();
   const celular = params.get("celular") ?? "";
   const rubro = params.get("rubro") ?? "";
+  // Dónde llegó el código: al correo (sin SMS) o al celular.
+  const porCorreo = params.get("canal") === "correo";
+  const destino = params.get("destino") ?? "";
   const [codigo, setCodigo] = useState(params.get("dev") ?? "");
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
@@ -73,14 +76,22 @@ function Formulario() {
         <ArrowLeft className="size-4" /> Cambiar mis datos
       </Link>
       <div>
-        <h1 className="text-[31px] font-extrabold leading-tight tracking-[-0.02em] text-pino">Confirma tu celular</h1>
+        <h1 className="text-[31px] font-extrabold leading-tight tracking-[-0.02em] text-pino">{porCorreo ? "Confirma tu correo" : "Confirma tu celular"}</h1>
         <p className="mt-1.5 text-gris">
-          Escribe el código de 6 dígitos que te enviamos por SMS al <b className="text-tinta">{bonito(celular)}</b>.
+          {porCorreo ? (
+            <>
+              Escribe el código de 6 dígitos que te enviamos a <b className="text-tinta">{destino || "tu correo"}</b>. Si no lo ves, revisa la carpeta de spam.
+            </>
+          ) : (
+            <>
+              Escribe el código de 6 dígitos que te enviamos por SMS al <b className="text-tinta">{bonito(celular)}</b>.
+            </>
+          )}
         </p>
       </div>
       {error && <Aviso tono="error">{error}</Aviso>}
       {info && <Aviso tono="ok">{info}</Aviso>}
-      {params.get("dev") && <Aviso>Modo de prueba: el SMS no se envía y el código se completó solo.</Aviso>}
+      {params.get("dev") && <Aviso>Modo de prueba: el código no se envía y se completó solo.</Aviso>}
       <Entrada
         value={codigo}
         onChange={(e) => setCodigo(e.target.value.replace(/\D/g, "").slice(0, 6))}

@@ -8,6 +8,7 @@ import { BotonGoogle, SeparadorO } from "@/components/boton-google";
 import { api, ErrorApi } from "@/lib/api";
 import { MedidorClave, claveValida } from "@/components/medidor-clave";
 import { QueVendes } from "@/components/que-vendes";
+import { AvisoTerminos } from "@/components/aviso-terminos";
 
 function Formulario() {
   const router = useRouter();
@@ -16,7 +17,6 @@ function Formulario() {
   // Desde el seguimiento de un pedido llegan el nombre y el celular con los que compró.
   const [f, setF] = useState({ nombre: params.get("nombre") ?? "", email: "", celular: params.get("celular") ?? "", password: "" });
   const [rubro, setRubro] = useState("");
-  const [acepto, setAcepto] = useState(false);
   const [error, setError] = useState("");
   const [cargando, setCargando] = useState(false);
   const cambiar = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
@@ -25,13 +25,14 @@ function Formulario() {
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
     if (!claveValida(f.password)) return setError("Tu contraseña debe tener 8 caracteres o más, una mayúscula, una minúscula y un número.");
-    if (!acepto) return setError("Acepta los términos y la política de privacidad para continuar.");
     setError("");
     setCargando(true);
     try {
-      const r = await api.post<{ celular: string; codigo_dev?: string }>("/auth/registro", { ...f, celular: f.celular.replace(/\s/g, ""), rol });
+      const r = await api.post<{ celular: string; codigo_dev?: string; canal?: string; destino?: string }>("/auth/registro", { ...f, celular: f.celular.replace(/\s/g, ""), rol });
       const q = new URLSearchParams({ celular: r.celular });
       if (r.codigo_dev) q.set("dev", r.codigo_dev);
+      if (r.canal) q.set("canal", r.canal);
+      if (r.destino) q.set("destino", r.destino);
       if (vende && rubro) q.set("rubro", rubro);
       const siguiente = params.get("siguiente");
       if (!vende && siguiente?.startsWith("/") && !siguiente.startsWith("//")) q.set("siguiente", siguiente);
@@ -71,10 +72,10 @@ function Formulario() {
       <Campo etiqueta="Nombre y apellido">
         <Entrada value={f.nombre} onChange={cambiar("nombre")} placeholder="Ej. Camila Rojas" autoComplete="name" required minLength={3} />
       </Campo>
-      <Campo etiqueta="Correo">
+      <Campo etiqueta="Correo" ayuda="Ahí te enviaremos el código para confirmar tu cuenta.">
         <Entrada type="email" value={f.email} onChange={cambiar("email")} placeholder="nombre@correo.pe" autoComplete="email" required />
       </Campo>
-      <Campo etiqueta="Celular" ayuda="Te enviaremos un código por SMS para confirmar que es tuyo.">
+      <Campo etiqueta="Celular" ayuda="Para avisarte de tus pedidos y que te contacten por WhatsApp.">
         <Entrada value={f.celular} onChange={cambiar("celular")} placeholder="987 654 321" inputMode="numeric" autoComplete="tel" required />
       </Campo>
       <Campo etiqueta="Contraseña">
@@ -84,13 +85,10 @@ function Formulario() {
 
       {vende && <QueVendes rubro={rubro} onCambiar={setRubro} />}
 
-      <label className="flex items-center gap-3 pt-1 text-sm text-tinta">
-        <input type="checkbox" checked={acepto} onChange={(e) => setAcepto(e.target.checked)} className="size-[18px] accent-pino" />
-        <span>Acepto los términos y la política de privacidad</span>
-      </label>
       <Boton bloque tamano="lg" variante="acento" cargando={cargando}>
         {vende ? "Crear cuenta y configurar mi tienda" : "Crear cuenta"}
       </Boton>
+      <AvisoTerminos />
       <p className="text-center text-sm text-gris">
         ¿Ya tienes cuenta?{" "}
         <Link href="/ingresar" className="font-bold text-pino hover:underline">

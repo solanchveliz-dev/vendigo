@@ -104,6 +104,7 @@ func (m *Modulo) cambiarCelular(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	m.alertar(ctx, m.app.DB, u.ID, "Cambiaste el celular de tu cuenta", "Tu cuenta de VendiGo ahora usa el número "+cuentas.Ocultar(cel)+" y cerramos la sesión en los demás equipos.")
 	httpx.OK(w, map[string]string{"mensaje": "Listo, tu cuenta ahora usa el número " + cel + ". Cerramos tu sesión en los demás equipos.", "celular": cel})
 	return nil
 }

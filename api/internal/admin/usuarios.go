@@ -33,7 +33,7 @@ type Usuario struct {
 const consultaUsuarios = `SELECT u.id, u.nombre, COALESCE(u.email,''), u.celular, u.rol,
 	CASE WHEN NOT u.activo THEN 'suspendido'
 	     WHEN u.bloqueado_hasta > now() THEN 'bloqueado'
-	     WHEN NOT u.celular_verificado THEN 'pendiente'
+	     WHEN NOT (u.celular_verificado OR u.email_verificado OR u.google_sub IS NOT NULL) THEN 'pendiente'
 	     WHEN u.rol='vendedor' AND EXISTS (SELECT 1 FROM verificaciones v JOIN tiendas t2 ON t2.id=v.tienda_id WHERE t2.usuario_id=u.id AND v.estado='pendiente') THEN 'pendiente'
 	     ELSE 'activo' END,
 	u.suspendido_motivo,
@@ -128,7 +128,7 @@ func (m *Modulo) cambioPassword(w http.ResponseWriter, r *http.Request) error {
 	id := chi.URLParam(r, "id")
 	var celular, rol string
 	var verificado bool
-	err := m.app.DB.QueryRowContext(ctx, `SELECT celular, rol, celular_verificado FROM usuarios WHERE id::text=$1`, id).Scan(&celular, &rol, &verificado)
+	err := m.app.DB.QueryRowContext(ctx, `SELECT celular, rol, celular_verificado OR email_verificado OR google_sub IS NOT NULL FROM usuarios WHERE id::text=$1`, id).Scan(&celular, &rol, &verificado)
 	if core.SinFilas(err) {
 		return httpx.ErrNoEncontrado
 	}

@@ -12,6 +12,7 @@ import type { Tienda, Usuario } from "@/lib/tipos";
 import type { Direccion } from "@/components/comprador/ui";
 import { Area, Aviso, Boton, Campo, Entrada, cn } from "@/components/ui";
 import { ElegirSede, type EleccionSede } from "./elegir-sede";
+import { BotonGoogle } from "@/components/boton-google";
 
 type FormaEntrega = "recojo" | "agencia" | "motorizado";
 type Metodo = "yape_directo" | "plin_directo" | "tarjeta_tienda" | "transferencia_tienda" | "mercadopago";
@@ -78,7 +79,7 @@ export function Checkout({ tienda: t, vista = false, live = false, ahora: direct
   const metodos = (t.metodos_pago ?? []).filter((m): m is Metodo => m in METODO);
   const [entrega, setEntrega] = useState<FormaEntrega | "">("");
   const [metodo, setMetodo] = useState<Metodo | "">("");
-  const [f, setF] = useState({ nombre: "", celular: "", dni: "", direccion: "", distrito: "", ciudad: "", referencia: "", agencia: "", sede: "", nota: "" });
+  const [f, setF] = useState({ nombre: "", celular: "", email: "", dni: "", direccion: "", distrito: "", ciudad: "", referencia: "", agencia: "", sede: "", nota: "" });
   // Recojo en tienda: el día en que pasará el cliente (como una reserva).
   const [diaRecojo, setDiaRecojo] = useState("");
   const diasRecojo = useMemo(() => diasParaRecoger(t.entrega.dias_recojo), [t.entrega.dias_recojo]);
@@ -89,6 +90,10 @@ export function Checkout({ tienda: t, vista = false, live = false, ahora: direct
   const [direcciones, setDirecciones] = useState<Direccion[]>([]);
   const [enviado, setEnviado] = useState(false);
   const [codigoDev, setCodigoDev] = useState("");
+  const [canal, setCanal] = useState("sms"); // a dónde llegó el código: "correo" o "sms"
+  // Esta misma página, para volver aquí después de entrar con Google.
+  const [aqui, setAqui] = useState("");
+  useEffect(() => setAqui(window.location.pathname + window.location.search), []);
   const [error, setError] = useState("");
   const [cargando, setCargando] = useState(false);
 
@@ -99,7 +104,7 @@ export function Checkout({ tienda: t, vista = false, live = false, ahora: direct
     usuarioActual().then((u) => {
       if (!u || u.rol === "admin") return;
       setCuenta(u);
-      setF((x) => ({ ...x, nombre: x.nombre || u.nombre, celular: x.celular || u.celular }));
+      setF((x) => ({ ...x, nombre: x.nombre || u.nombre, celular: x.celular || u.celular, email: x.email || u.email || "" }));
       // Sus direcciones guardadas: la principal se llena sola para el delivery.
       fetch("/api/v1/comprador/direcciones", { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : null))
@@ -164,6 +169,7 @@ export function Checkout({ tienda: t, vista = false, live = false, ahora: direct
     if (!entrega) return "Elige cómo quieres recibir tu pedido.";
     if (f.nombre.trim().length < 3) return "Escribe tu nombre.";
     if (!/^9\d{8}$/.test(f.celular)) return "Escribe un celular de 9 dígitos que empiece con 9.";
+    if (!cuenta && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) return "Escribe tu correo: ahí te llega el código y el enlace para seguir tu pedido.";
     if (entrega === "motorizado" && !f.direccion.trim()) return "Escribe la dirección de entrega.";
     if (entrega === "recojo" && !diaRecojo) return "Elige qué día irás a recoger tu pedido.";
     if (entrega === "agencia") {
@@ -189,7 +195,8 @@ export function Checkout({ tienda: t, vista = false, live = false, ahora: direct
     if (sinCodigo) return void confirmar();
     setCargando(true);
     try {
-      const r = await api.post<{ mensaje: string; codigo_dev?: string }>("/compras/codigo", { celular: f.celular, slug: t.slug });
+      const r = await api.post<{ mensaje: string; codigo_dev?: string; canal?: string }>("/compras/codigo", { celular: f.celular, email: f.email.trim(), slug: t.slug });
+      setCanal(r.canal ?? "sms");
       setEnviado(true);
       setCodigoDev(r.codigo_dev ?? "");
     } catch (x) {
@@ -208,6 +215,7 @@ export function Checkout({ tienda: t, vista = false, live = false, ahora: direct
         items: items!.map((i) => ({ producto_id: i.producto_id, variante_id: i.variante_id, cantidad: i.cantidad })),
         nombre: f.nombre.trim(),
         celular: f.celular,
+        email: f.email.trim(),
         codigo: codigo.trim(),
         dni: entrega === "agencia" ? f.dni : "",
         entrega,
@@ -240,7 +248,12 @@ export function Checkout({ tienda: t, vista = false, live = false, ahora: direct
   const datosEntrega = (
     <div className={cn("grid gap-4", entrega === "agencia" ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
                   <Campo etiqueta={entrega === "agencia" ? "Nombre de quien recoge" : "Nombre y apellido"}><Entrada {...campo("nombre")} maxLength={80} autoComplete="name" /></Campo>
-                  <Campo etiqueta="Celular" ayuda={sinCodigo ? "Es el celular de tu cuenta: no necesitas código." : cuenta ? "Te enviaremos un código a este número para confirmar." : "Te enviamos un código para confirmar. ¿Tienes cuenta? Ingresa y no te lo pediremos."}><Entrada {...campo("celular")} onChange={(e) => setF({ ...f, celular: e.target.value.replace(/\D/g, "") })} inputMode="numeric" maxLength={9} placeholder="9XXXXXXXX" autoComplete="tel" /></Campo>
+                  <Campo etiqueta="Celular" ayuda={sinCodigo ? "Es el celular de tu cuenta: no necesitas código." : "Para que la tienda y la agencia te contacten."}><Entrada {...campo("celular")} onChange={(e) => setF({ ...f, celular: e.target.value.replace(/\D/g, "") })} inputMode="numeric" maxLength={9} placeholder="9XXXXXXXX" autoComplete="tel" /></Campo>
+                  {!cuenta && (
+                    <Campo etiqueta="Correo" ayuda="Te llega el código para confirmar y el enlace para seguir tu pedido.">
+                      <Entrada {...campo("email")} type="email" maxLength={120} placeholder="nombre@correo.pe" autoComplete="email" />
+                    </Campo>
+                  )}
                   {entrega === "motorizado" && (
                     <>
                       {direcciones.length > 0 && (
@@ -344,6 +357,14 @@ export function Checkout({ tienda: t, vista = false, live = false, ahora: direct
 
           {paso === 2 && (
             <>
+              {!cuenta && (
+                // Sin cuenta también puede comprar; con Google es un toque y no necesita código.
+                <div className="space-y-2 rounded-[22px] bg-white p-4 ring-1 ring-linea/60">
+                  <p className="text-sm text-tinta"><b>¿Más rápido?</b> Entra con Google y no te pediremos código.</p>
+                  <BotonGoogle siguiente={aqui} rol="comprador" />
+                  <p className="text-xs text-gris">O sigue sin cuenta: te enviaremos un código a tu correo para confirmar el pedido.</p>
+                </div>
+              )}
               {!entregas.length && <Aviso tono="error">Esta tienda todavía no configuró sus formas de entrega.</Aviso>}
               {entregas.map((e) => {
                 const activo = entrega === e;
@@ -454,8 +475,11 @@ export function Checkout({ tienda: t, vista = false, live = false, ahora: direct
               </Tarjeta>
 
               {enviado && (
-                <Tarjeta titulo="Confirma tu celular">
-                  <Campo etiqueta={`Código enviado al ${f.celular}`} ayuda={codigoDev ? `Modo desarrollo: el código es ${codigoDev}` : "Revisa tus SMS. Vence en unos minutos."}>
+                <Tarjeta titulo={canal === "correo" ? "Confirma tu correo" : "Confirma tu celular"}>
+                  <Campo
+                    etiqueta={canal === "correo" ? `Código enviado a ${f.email}` : `Código enviado al ${f.celular}`}
+                    ayuda={codigoDev ? `Modo desarrollo: el código es ${codigoDev}` : canal === "correo" ? "Revisa tu correo (y la carpeta de spam). Vence en unos minutos." : "Revisa tus SMS. Vence en unos minutos."}
+                  >
                     <Entrada value={codigo} onChange={(e) => setCodigo(e.target.value.replace(/\D/g, ""))} inputMode="numeric" maxLength={6} autoComplete="one-time-code" />
                   </Campo>
                 </Tarjeta>

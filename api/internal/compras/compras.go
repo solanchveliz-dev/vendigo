@@ -3,6 +3,7 @@
 package compras
 
 import (
+	"log/slog"
 	"context"
 	"database/sql"
 	"fmt"
@@ -25,7 +26,7 @@ import (
 type Modulo struct {
 	app *core.App
 	// Los pone auth: enviar y validar el código SMS del comprador.
-	EnviarCodigo func(ctx context.Context, celular, proposito string) (string, error)
+	EnviarCodigo func(ctx context.Context, celular, proposito string, correo ...string) (string, error)
 	ValidarOTP   func(ctx context.Context, tx *sql.Tx, celular, proposito, codigo string) error
 }
 
@@ -47,7 +48,8 @@ var reCelular = regexp.MustCompile(`^9\d{8}$`)
 func (m *Modulo) codigo(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
 		Celular string `json:"celular"`
-		Slug    string `json:"slug"` // tienda donde compra (para avisar antes de enviar el SMS si es la suya)
+		Email   string `json:"email"` // a donde llega el código si OTP_CANAL=correo
+		Slug    string `json:"slug"`  // tienda donde compra (para avisar antes de enviar el código si es la suya)
 	}
 	if err := httpx.Leer(r, &in); err != nil {
 		return err
@@ -59,11 +61,14 @@ func (m *Modulo) codigo(w http.ResponseWriter, r *http.Request) error {
 	if in.Slug != "" && m.esSuTienda(r, in.Slug, in.Celular) {
 		return errPropiaTienda
 	}
-	c, err := m.EnviarCodigo(r.Context(), in.Celular, "compra")
+	c, err := m.EnviarCodigo(r.Context(), in.Celular, "compra", in.Email)
 	if err != nil {
 		return err
 	}
-	resp := map[string]any{"mensaje": "Te enviamos un código por SMS para confirmar tu pedido."}
+	resp := map[string]any{"mensaje": "Te enviamos un código por SMS para confirmar tu pedido.", "canal": "sms"}
+	if m.app.Cfg.OTPCanal == "correo" {
+		resp = map[string]any{"mensaje": "Te enviamos un código a tu correo para confirmar tu pedido.", "canal": "correo"}
+	}
 	if m.app.Cfg.MostrarCodigoDev() {
 		resp["codigo_dev"] = c
 	}
@@ -77,7 +82,7 @@ func (m *Modulo) cuenta(r *http.Request) (id, celular string) {
 	if !ok || (u.Rol != "comprador" && u.Rol != "vendedor") {
 		return "", ""
 	}
-	if err := m.app.DB.QueryRowContext(r.Context(), `SELECT celular FROM usuarios WHERE id=$1 AND activo AND celular_verificado`, u.ID).Scan(&celular); err != nil {
+	if err := m.app.DB.QueryRowContext(r.Context(), `SELECT celular FROM usuarios WHERE id=$1 AND activo AND (celular_verificado OR email_verificado OR google_sub IS NOT NULL)`, u.ID).Scan(&celular); err != nil {
 		return "", ""
 	}
 	return u.ID, celular
@@ -100,6 +105,7 @@ type compraReq struct {
 	Items       []pedidos.ItemNuevo `json:"items"`
 	Nombre      string              `json:"nombre"`
 	Celular     string              `json:"celular"`
+	Email       string              `json:"email"` // de quien compra sin cuenta: ahí le llega el enlace de seguimiento
 	Codigo      string              `json:"codigo"`
 	DNI         string              `json:"dni"`
 	Entrega     string              `json:"entrega"`
@@ -199,6 +205,11 @@ func (m *Modulo) comprar(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 		}
+		if correo := strings.ToLower(strings.TrimSpace(in.Email)); correo != "" && strings.Contains(correo, "@") && len(correo) <= 120 {
+			if _, err := tx.ExecContext(ctx, `UPDATE pedidos SET comprador_email=$2 WHERE id=$1`, pid, correo); err != nil {
+				return err
+			}
+		}
 		return tx.QueryRowContext(ctx, `SELECT token_seguimiento FROM pedidos WHERE id=$1`, pid).Scan(&token)
 	})
 	if err != nil {
@@ -211,6 +222,16 @@ func (m *Modulo) comprar(w http.ResponseWriter, r *http.Request) error {
 		texto = fmt.Sprintf("VendiGo: separaste tu pedido %s. Tienes %d minutos para pagar y subir tu captura; si no, se libera: %s", codigo, int(plazo.Minutes()), enlace)
 	}
 	_ = m.app.Avisos.EnviarTexto(ctx, in.Celular, texto)
+	// También llega al correo (el de la compra o el de su cuenta). Es informativo: si falla, el enlace igual se muestra.
+	correo := strings.ToLower(strings.TrimSpace(in.Email))
+	if correo == "" && compradorID != "" {
+		m.app.DB.QueryRowContext(ctx, `SELECT COALESCE(email,'') FROM usuarios WHERE id=$1`, compradorID).Scan(&correo)
+	}
+	if correo != "" && m.app.Correo != nil {
+		if err := m.app.Correo.Enviar(ctx, correo, "Tu pedido "+codigo+" en VendiGo", strings.Replace(texto, "VendiGo: ", "Hola:\n\n", 1)+"\n\nGuarda este correo: con ese enlace ves tu pedido, pagas y confirmas cuando te llegue.\n\nVendiGo"); err != nil {
+			slog.Warn("correo de seguimiento", "err", err)
+		}
+	}
 	httpx.JSON(w, http.StatusCreated, map[string]string{"codigo": codigo, "token": token, "enlace": enlace})
 	return nil
 }

@@ -22,7 +22,7 @@ import (
 type Modulo struct {
 	app *core.App
 	// EnviarCodigo envía un código por SMS (lo pone auth: así el admin no duplica esa lógica).
-	EnviarCodigo func(ctx context.Context, celular, proposito string) (string, error)
+	EnviarCodigo func(ctx context.Context, celular, proposito string, correo ...string) (string, error)
 }
 
 func Nuevo(app *core.App) *Modulo { return &Modulo{app: app} }

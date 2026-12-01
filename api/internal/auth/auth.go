@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/solanchveliz-dev/vendigo/api/internal/core"
+	"github.com/solanchveliz-dev/vendigo/api/internal/cuentas"
 	"github.com/solanchveliz-dev/vendigo/api/internal/httpx"
 	"github.com/solanchveliz-dev/vendigo/api/internal/seguridad"
 )
@@ -44,6 +46,7 @@ func (m *Modulo) RutasPublicas(r chi.Router) {
 	r.Method("POST", "/google/inicio", httpx.Handler(m.googleInicio))
 	r.Method("POST", "/google", httpx.Handler(m.googleVuelta))
 	r.Method("POST", "/google/completar", httpx.Handler(m.googleCompletar))
+	r.Method("POST", "/no-fui-yo", httpx.Handler(m.noFuiYo))
 }
 
 // RutasPrivadas requieren sesión.
@@ -67,6 +70,8 @@ func (m *Modulo) RutasPrivadas(r chi.Router) {
 	r.Method("POST", "/me/mfa/respaldo", httpx.Handler(m.nuevosRespaldos))
 	r.Method("POST", "/me/codigo", httpx.Handler(m.codigoConfirmar))
 	r.Method("POST", "/me/acceso-denegado", httpx.Handler(m.accesoDenegado))
+	r.Method("POST", "/me/correo/codigo", httpx.Handler(m.codigoCambiarCorreo))
+	r.Method("POST", "/me/correo", httpx.Handler(m.cambiarCorreo))
 }
 
 // accesoDenegado: la web avisa que esta cuenta intentó abrir una sección de otro rol (queda en Seguridad del admin).
@@ -144,6 +149,9 @@ func (m *Modulo) registro(w http.ResponseWriter, r *http.Request) error {
 	if !reCelular.MatchString(in.Celular) {
 		return httpx.Invalido("El celular debe tener 9 dígitos y empezar con 9.")
 	}
+	if in.Email == "" && m.app.Cfg.OTPCanal == "correo" {
+		return httpx.Invalido("Escribe tu correo: ahí te enviaremos el código para confirmar tu cuenta.")
+	}
 	if in.Email != "" && !reEmail.MatchString(in.Email) {
 		return httpx.Invalido("El correo no es válido.")
 	}
@@ -167,7 +175,7 @@ func (m *Modulo) registro(w http.ResponseWriter, r *http.Request) error {
 
 	ctx := r.Context()
 	var verificado bool
-	err = m.app.DB.QueryRowContext(ctx, `SELECT celular_verificado OR google_sub IS NOT NULL FROM usuarios WHERE celular=$1`, in.Celular).Scan(&verificado)
+	err = m.app.DB.QueryRowContext(ctx, `SELECT celular_verificado OR email_verificado OR google_sub IS NOT NULL FROM usuarios WHERE celular=$1`, in.Celular).Scan(&verificado)
 	switch {
 	// Verificada o creada con Google: es de alguien, no se sobrescribe.
 	case err == nil && verificado:
@@ -189,35 +197,92 @@ func (m *Modulo) registro(w http.ResponseWriter, r *http.Request) error {
 	return m.enviarOTP(w, r, in.Celular, "registro")
 }
 
-// GenerarOTP crea un código de 6 dígitos y lo envía por SMS (también lo usa el admin para
-// "Enviar cambio de contraseña"). Devuelve el código solo para el modo de prueba.
-func (m *Modulo) GenerarOTP(ctx context.Context, celular, proposito string) (string, error) {
+// GenerarOTP crea un código de 6 dígitos y lo envía (también lo usan el admin, para "Enviar cambio de
+// contraseña", y la compra sin cuenta). Devuelve el código solo para el modo de prueba.
+// El código siempre se guarda ligado al celular; lo que cambia es por dónde llega (OTP_CANAL):
+//   - correo: al correo indicado o, si no se indica, al de la cuenta (por celular o por la sesión).
+//   - sms: al celular. - log: a la consola (pruebas).
+func (m *Modulo) GenerarOTP(ctx context.Context, celular, proposito string, correo ...string) (string, error) {
+	codigo, _, err := m.generarOTP(ctx, celular, proposito, correo...)
+	return codigo, err
+}
+
+// generarOTP además devuelve a dónde se envió, oculto (ej. "n•••@gmail.com"), para mostrarlo.
+func (m *Modulo) generarOTP(ctx context.Context, celular, proposito string, correo ...string) (codigo, destino string, err error) {
+	para := ""
+	if len(correo) > 0 {
+		para = correo[0]
+	}
+	return m.generarOTPPor(ctx, celular, proposito, m.app.Cfg.OTPCanal, para)
+}
+
+// generarOTPPor envía el código por un canal concreto ("correo", "sms" o "log"), sin importar OTP_CANAL.
+// Lo usan el segundo paso por correo y el cambio de correo (el código tiene que llegar al correo nuevo).
+func (m *Modulo) generarOTPPor(ctx context.Context, celular, proposito, canal, para string) (codigo, destino string, err error) {
+	para = strings.ToLower(strings.TrimSpace(para))
+	if canal == "correo" {
+		if para == "" {
+			para = m.correoDe(ctx, celular)
+		}
+		if para == "" {
+			return "", "", httpx.Invalido("Necesitamos tu correo para enviarte el código.")
+		}
+		if !reEmail.MatchString(para) {
+			return "", "", httpx.Invalido("El correo no es válido.")
+		}
+	}
 	var ultimo time.Time
-	err := m.app.DB.QueryRowContext(ctx, `SELECT creado_en FROM codigos_otp WHERE celular=$1 AND proposito=$2 ORDER BY creado_en DESC LIMIT 1`,
+	err = m.app.DB.QueryRowContext(ctx, `SELECT creado_en FROM codigos_otp WHERE celular=$1 AND proposito=$2 ORDER BY creado_en DESC LIMIT 1`,
 		celular, proposito).Scan(&ultimo)
 	if err == nil && time.Since(ultimo) < otpEspera {
-		return "", httpx.NuevoError(http.StatusTooManyRequests, "espera_codigo", "Espera un minuto antes de pedir otro código.")
+		return "", "", httpx.NuevoError(http.StatusTooManyRequests, "espera_codigo", "Espera un minuto antes de pedir otro código.")
 	}
-	codigo := seguridad.CodigoOTP()
+	codigo = seguridad.CodigoOTP()
 	if _, err := m.app.DB.ExecContext(ctx, `UPDATE codigos_otp SET usado=true WHERE celular=$1 AND proposito=$2 AND NOT usado`, celular, proposito); err != nil {
-		return "", err
+		return "", "", err
 	}
 	if _, err := m.app.DB.ExecContext(ctx, `INSERT INTO codigos_otp (celular, proposito, codigo_hash, expira_en) VALUES ($1,$2,$3,$4)`,
 		celular, proposito, seguridad.HashOTP(m.app.Cfg.JWTSecreto, celular, codigo), time.Now().Add(otpDuracion)); err != nil {
-		return "", err
+		return "", "", err
+	}
+	if canal == "correo" {
+		var envia core.Correo = core.CorreoConsola{}
+		if m.app.Correo != nil {
+			envia = m.app.Correo
+		}
+		texto := fmt.Sprintf("Hola:\n\nTu código de VendiGo es: %s\n\nVence en 10 minutos. No lo compartas con nadie: nadie de VendiGo te lo pedirá.\n\nSi no lo pediste, ignora este correo.\n\nVendiGo", codigo)
+		if err := envia.Enviar(ctx, para, "Tu código de VendiGo: "+codigo, texto); err != nil {
+			slog.Error("correo", "err", err)
+			return "", "", httpx.NuevoError(http.StatusBadGateway, "correo_no_salio", "No pudimos enviarte el correo con el código. Intenta en un momento.")
+		}
+		return codigo, cuentas.OcultarCorreo(para), nil
 	}
 	if err := m.app.Avisos.EnviarCodigo(ctx, celular, codigo); err != nil {
-		return "", err
+		slog.Error("sms", "err", err)
+		return "", "", httpx.NuevoError(http.StatusBadGateway, "sms_no_salio", "No pudimos enviarte el SMS con el código. Intenta en un momento.")
 	}
-	return codigo, nil
+	return codigo, cuentas.Ocultar(celular), nil
+}
+
+// correoDe busca el correo de la cuenta: por el celular o, si no hay (por ejemplo, al cambiar de número),
+// por la sesión abierta.
+func (m *Modulo) correoDe(ctx context.Context, celular string) string {
+	var correo sql.NullString
+	if m.app.DB.QueryRowContext(ctx, `SELECT email FROM usuarios WHERE celular=$1`, celular).Scan(&correo); correo.Valid && correo.String != "" {
+		return correo.String
+	}
+	if u, ok := httpx.UsuarioDe(ctx); ok {
+		m.app.DB.QueryRowContext(ctx, `SELECT email FROM usuarios WHERE id=$1`, u.ID).Scan(&correo)
+	}
+	return correo.String
 }
 
 func (m *Modulo) enviarOTP(w http.ResponseWriter, r *http.Request, celular, proposito string, extra ...map[string]any) error {
-	codigo, err := m.GenerarOTP(r.Context(), celular, proposito)
+	codigo, destino, err := m.generarOTP(r.Context(), celular, proposito)
 	if err != nil {
 		return err
 	}
-	resp := map[string]any{"mensaje": "Te enviamos un código de 6 dígitos.", "celular": celular}
+	resp := map[string]any{"mensaje": "Te enviamos un código de 6 dígitos.", "celular": celular, "canal": m.canalCodigo(), "destino": destino}
 	for _, e := range extra {
 		for k, v := range e {
 			resp[k] = v
@@ -228,6 +293,14 @@ func (m *Modulo) enviarOTP(w http.ResponseWriter, r *http.Request, celular, prop
 	}
 	httpx.OK(w, resp)
 	return nil
+}
+
+// canalCodigo dice a la web dónde buscar el código: "correo" o "sms" (en pruebas, "sms" con el código ya completado).
+func (m *Modulo) canalCodigo() string {
+	if m.app.Cfg.OTPCanal == "correo" {
+		return "correo"
+	}
+	return "sms"
 }
 
 // ValidarOTP lo usan otros módulos (por ejemplo, la compra sin cuenta) para verificar el celular.
@@ -281,7 +354,12 @@ func (m *Modulo) verificar(w http.ResponseWriter, r *http.Request) error {
 			}
 			return err
 		}
-		return tx.QueryRowContext(ctx, `UPDATE usuarios SET celular_verificado=true WHERE celular=$1 RETURNING id, rol`, cel).Scan(&uid, &rol)
+		// Con el código por correo se comprobó el correo; con SMS, el celular.
+		campo := "celular_verificado"
+		if m.app.Cfg.OTPCanal == "correo" {
+			campo = "email_verificado"
+		}
+		return tx.QueryRowContext(ctx, `UPDATE usuarios SET `+campo+`=true WHERE celular=$1 RETURNING id, rol`, cel).Scan(&uid, &rol)
 	})
 	if err != nil {
 		return err
@@ -333,9 +411,9 @@ func (m *Modulo) login(w http.ResponseWriter, r *http.Request) error {
 	var verificado, activo bool
 	var bloqueado *time.Time
 	var rol string
-	var totpActivo bool
-	err := m.app.DB.QueryRowContext(ctx, `SELECT id, password_hash, celular, celular_verificado, activo, bloqueado_hasta, rol, totp_activo FROM usuarios
-		WHERE celular=$1 OR email=$1`, u).Scan(&id, &hash, &celular, &verificado, &activo, &bloqueado, &rol, &totpActivo)
+	var totpActivo, protegida bool
+	err := m.app.DB.QueryRowContext(ctx, `SELECT id, password_hash, celular, celular_verificado OR email_verificado OR google_sub IS NOT NULL, activo, bloqueado_hasta, rol, totp_activo, bloqueada_por_seguridad FROM usuarios
+		WHERE celular=$1 OR email=$1`, u).Scan(&id, &hash, &celular, &verificado, &activo, &bloqueado, &rol, &totpActivo, &protegida)
 	if core.SinFilas(err) {
 		return httpx.NuevoError(http.StatusUnauthorized, "credenciales", "El celular o la contraseña no son correctos.")
 	}
@@ -367,7 +445,7 @@ func (m *Modulo) login(w http.ResponseWriter, r *http.Request) error {
 		m.registrarAcceso(r, id, false, "contraseña incorrecta")
 		if intentos >= maxIntentos {
 			m.app.DB.ExecContext(ctx, `UPDATE usuarios SET intentos_fallidos=0 WHERE id=$1`, id)
-			avisoSeguridad(ctx, m.app.DB, id, "Bloqueamos tu cuenta 15 minutos", "Alguien intentó entrar varias veces con una contraseña incorrecta. Si no fuiste tú, cambia tu contraseña.")
+			m.alertar(ctx, m.app.DB, id, "Bloqueamos tu cuenta 15 minutos", "Alguien intentó entrar varias veces con una contraseña incorrecta. Si no fuiste tú, cambia tu contraseña.")
 			return httpx.NuevoError(http.StatusTooManyRequests, "cuenta_bloqueada", "Por seguridad bloqueamos tu cuenta 15 min por varios intentos fallidos. Si olvidaste tu contraseña, recupérala.")
 		}
 		if quedan := maxIntentos - intentos; quedan <= 2 {
@@ -375,12 +453,16 @@ func (m *Modulo) login(w http.ResponseWriter, r *http.Request) error {
 		}
 		return httpx.NuevoError(http.StatusUnauthorized, "credenciales", "El celular o la contraseña no son correctos.")
 	}
+	if protegida {
+		m.registrarAcceso(r, id, false, "cuenta bloqueada con «No fui yo»")
+		return errCuentaProtegida()
+	}
 	if !activo {
 		m.registrarAcceso(r, id, false, "cuenta suspendida")
 		return httpx.NuevoError(http.StatusForbidden, "cuenta_suspendida", "Tu cuenta está suspendida. Escríbenos a ayuda@vendigo.pe.")
 	}
 	if !verificado {
-		return httpx.NuevoError(http.StatusForbidden, "celular_no_verificado", "Primero verifica tu celular con el código que te enviamos.")
+		return httpx.NuevoError(http.StatusForbidden, "celular_no_verificado", "Primero confirma tu cuenta con el código que te enviamos.")
 	}
 	m.app.DB.ExecContext(ctx, `UPDATE usuarios SET intentos_fallidos=0, bloqueado_hasta=NULL WHERE id=$1`, id)
 	if rol == "admin" {
@@ -491,21 +573,32 @@ func (m *Modulo) logout(w http.ResponseWriter, r *http.Request) error {
 
 func (m *Modulo) recuperar(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
-		Celular string `json:"celular"`
+		Celular string `json:"celular"` // celular o correo
 	}
 	if err := httpx.Leer(r, &in); err != nil {
 		return err
 	}
-	cel := limpiarCelular(in.Celular)
+	cel := m.celularDe(r.Context(), in.Celular)
 	var existe bool
-	m.app.DB.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM usuarios WHERE celular=$1 AND celular_verificado)`, cel).Scan(&existe)
-	// La respuesta es igual tenga o no cuenta el celular: así nadie puede averiguar qué celulares están registrados.
-	mensaje := map[string]any{"mensaje": "Si el celular tiene cuenta, te enviamos un código de 6 dígitos.", "celular": cel}
+	m.app.DB.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM usuarios WHERE celular=$1 AND (celular_verificado OR email_verificado OR google_sub IS NOT NULL))`, cel).Scan(&existe)
+	// La respuesta es igual tenga o no cuenta: así nadie puede averiguar qué celulares o correos están registrados.
+	mensaje := map[string]any{"mensaje": "Si tienes cuenta, te enviamos un código de 6 dígitos.", "celular": in.Celular, "canal": m.canalCodigo(), "destino": ""}
 	if !existe {
 		httpx.OK(w, mensaje)
 		return nil
 	}
 	return m.enviarOTP(w, r, cel, "recuperar", mensaje)
+}
+
+// celularDe acepta el celular o el correo de la cuenta y devuelve el celular (vacío si no existe).
+func (m *Modulo) celularDe(ctx context.Context, dato string) string {
+	dato = strings.ToLower(strings.TrimSpace(dato))
+	if !strings.Contains(dato, "@") {
+		return limpiarCelular(dato)
+	}
+	var cel string
+	m.app.DB.QueryRowContext(ctx, `SELECT celular FROM usuarios WHERE lower(email)=$1`, dato).Scan(&cel)
+	return cel
 }
 
 type restablecerReq struct {
@@ -522,7 +615,7 @@ func (m *Modulo) restablecer(w http.ResponseWriter, r *http.Request) error {
 	if msg := seguridad.ValidarPassword(in.Password); msg != "" {
 		return httpx.Invalido(msg)
 	}
-	cel := limpiarCelular(in.Celular)
+	cel := m.celularDe(r.Context(), in.Celular)
 	hash, err := seguridad.HashPassword(in.Password)
 	if err != nil {
 		return err
@@ -537,20 +630,22 @@ func (m *Modulo) restablecer(w http.ResponseWriter, r *http.Request) error {
 		}
 		var uid string
 		// Al recuperar la contraseña también se quita el bloqueo por intentos fallidos.
-		if err := tx.QueryRowContext(ctx, `UPDATE usuarios SET password_hash=$2, password_cambiado_en=now(), intentos_fallidos=0, bloqueado_hasta=NULL
-			WHERE celular=$1 RETURNING id`, cel, hash).Scan(&uid); err != nil {
+		if err := tx.QueryRowContext(ctx, `UPDATE usuarios SET password_hash=$2, password_cambiado_en=now(), intentos_fallidos=0, bloqueado_hasta=NULL,
+			bloqueada_por_seguridad=false WHERE celular=$1 RETURNING id`, cel, hash).Scan(&uid); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE refresh_tokens SET revocado=true WHERE usuario_id=$1`, uid); err != nil {
 			return err
 		}
-		avisoSeguridad(ctx, tx, uid, "Recuperaste tu contraseña", "Cerramos tu cuenta en todos los equipos. Si no fuiste tú, escríbenos a ayuda@vendigo.pe.")
 		m.app.Auditar(ctx, tx, uid, "recuperar_password", "usuario", uid, nil)
 		return nil
 	})
 	if err != nil {
 		return err
 	}
+	var uid string
+	m.app.DB.QueryRowContext(ctx, `SELECT id FROM usuarios WHERE celular=$1`, cel).Scan(&uid)
+	m.alertar(ctx, m.app.DB, uid, "Recuperaste tu contraseña", "Se creó una contraseña nueva con «¿Olvidaste tu contraseña?» y cerramos tu cuenta en todos los equipos.")
 	httpx.OK(w, map[string]string{"mensaje": "Listo. Ya puedes iniciar sesión con tu nueva contraseña."})
 	return nil
 }
@@ -588,6 +683,13 @@ func (m *Modulo) actualizarYo(w http.ResponseWriter, r *http.Request) error {
 		email = in.Email
 	}
 	u, _ := httpx.UsuarioDe(r.Context())
+	// El correo recibe los códigos para recuperar la cuenta: solo cambia con «Cambiar correo» (contraseña +
+	// código al correo nuevo). Aquí se acepta igual al actual, que es lo que envía el formulario del perfil.
+	var actual string
+	m.app.DB.QueryRowContext(r.Context(), `SELECT COALESCE(email,'') FROM usuarios WHERE id=$1`, u.ID).Scan(&actual)
+	if in.Email != strings.ToLower(actual) {
+		return httpx.Invalido("Para cambiar tu correo usa «Cambiar correo»: te pediremos tu contraseña y un código.")
+	}
 	if _, err := m.app.DB.ExecContext(r.Context(), `UPDATE usuarios SET nombre=$2, email=$3 WHERE id=$1`, u.ID, in.Nombre, email); err != nil {
 		if strings.Contains(err.Error(), "usuarios_email_key") {
 			return httpx.Conflicto("email_registrado", "Este correo ya está en uso.")
@@ -637,7 +739,7 @@ func (m *Modulo) cambiarPassword(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	avisoSeguridad(ctx, m.app.DB, u.ID, "Cambiaste tu contraseña", "Si no fuiste tú, recupera tu cuenta de inmediato desde «¿Olvidaste tu contraseña?».")
+	m.alertar(ctx, m.app.DB, u.ID, "Cambiaste tu contraseña", "La contraseña de tu cuenta de VendiGo cambió y cerramos la sesión en los demás equipos.")
 	m.app.Auditar(ctx, m.app.DB, u.ID, "cambiar_password", "usuario", u.ID, nil)
 	httpx.OK(w, map[string]string{"mensaje": "Listo, cambiaste tu contraseña."})
 	return nil
@@ -707,8 +809,8 @@ func (m *Modulo) avisarEquipoNuevo(r *http.Request, usuarioID string) {
 	m.app.DB.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM accesos WHERE usuario_id=$1 AND exito),
 		EXISTS(SELECT 1 FROM accesos WHERE usuario_id=$1 AND exito AND agente=$2)`, usuarioID, agente(r)).Scan(&antes, &conEste)
 	if antes && !conEste {
-		avisoSeguridad(r.Context(), m.app.DB, usuarioID, "Nuevo inicio de sesión",
-			"Entraron a tu cuenta desde "+Equipo(agente(r))+". Si no fuiste tú, cambia tu contraseña y cierra las otras sesiones.")
+		m.alertar(r.Context(), m.app.DB, usuarioID, "Nuevo inicio de sesión",
+			"Entraron a tu cuenta desde "+Equipo(agente(r))+", un equipo desde el que no habías entrado antes.")
 	}
 }
 

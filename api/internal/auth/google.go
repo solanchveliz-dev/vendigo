@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/solanchveliz-dev/vendigo/api/internal/core"
+	"github.com/solanchveliz-dev/vendigo/api/internal/cuentas"
 	"github.com/solanchveliz-dev/vendigo/api/internal/httpx"
 	"github.com/solanchveliz-dev/vendigo/api/internal/seguridad"
 )
@@ -140,13 +141,14 @@ func (m *Modulo) googleVuelta(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		m.app.Auditar(ctx, m.app.DB, *vincular, "vincular_google", "usuario", *vincular, nil)
+		m.alertar(ctx, m.app.DB, *vincular, "Vinculaste Google a tu cuenta", "Desde ahora también puedes entrar a VendiGo con la cuenta de Google "+cuentas.OcultarCorreo(id.Email)+".")
 		httpx.OK(w, map[string]bool{"vinculado": true})
 		return nil
 	}
 
 	var uid, rol string
-	var activo, totp bool
-	err = m.app.DB.QueryRowContext(ctx, `SELECT id, rol, activo, totp_activo FROM usuarios WHERE google_sub=$1`, id.Sub).Scan(&uid, &rol, &activo, &totp)
+	var activo, totp, protegida bool
+	err = m.app.DB.QueryRowContext(ctx, `SELECT id, rol, activo, totp_activo, bloqueada_por_seguridad FROM usuarios WHERE google_sub=$1`, id.Sub).Scan(&uid, &rol, &activo, &totp, &protegida)
 	if core.SinFilas(err) {
 		// Persona nueva. Si el correo ya es de una cuenta, no se une sola (ver reglas arriba).
 		var existe bool
@@ -164,6 +166,10 @@ func (m *Modulo) googleVuelta(w http.ResponseWriter, r *http.Request) error {
 	}
 	if err != nil {
 		return err
+	}
+	if protegida {
+		m.registrarAcceso(r, uid, false, "cuenta bloqueada con «No fui yo» (google)")
+		return errCuentaProtegida()
 	}
 	if !activo {
 		m.registrarAcceso(r, uid, false, "cuenta suspendida (google)")
@@ -225,8 +231,9 @@ func (m *Modulo) googleCompletar(w http.ResponseWriter, r *http.Request) error {
 			}
 		}
 		// Sin contraseña (password_hash vacío nunca coincide): puede crear una de respaldo en su perfil.
-		return tx.QueryRowContext(ctx, `INSERT INTO usuarios (nombre, celular, email, password_hash, rol, google_sub)
-			VALUES ($1,$2,$3,'',$4,$5) RETURNING id`, nombre, in.Celular, correo, in.Rol, sub).Scan(&uid)
+		// Google ya comprobó el correo (email_verified): la cuenta queda confirmada.
+		return tx.QueryRowContext(ctx, `INSERT INTO usuarios (nombre, celular, email, password_hash, rol, google_sub, email_verificado)
+			VALUES ($1,$2,$3,'',$4,$5, $3::text IS NOT NULL) RETURNING id`, nombre, in.Celular, correo, in.Rol, sub).Scan(&uid)
 	})
 	if err != nil {
 		return err
@@ -332,6 +339,7 @@ func (m *Modulo) claveRespaldo(w http.ResponseWriter, r *http.Request) error {
 		return httpx.Conflicto("ya_tiene_password", "Tu cuenta ya tiene contraseña. Para cambiarla usa “Cambiar contraseña”.")
 	}
 	m.app.Auditar(r.Context(), m.app.DB, u.ID, "crear_password_respaldo", "usuario", u.ID, nil)
+	m.alertar(r.Context(), m.app.DB, u.ID, "Creaste una contraseña de respaldo", "Ahora también se puede entrar a tu cuenta con tu celular o correo y esa contraseña.")
 	httpx.OK(w, map[string]string{"mensaje": "Contraseña de respaldo creada. Ahora también puedes entrar con tu celular o correo."})
 	return nil
 }

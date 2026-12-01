@@ -39,14 +39,17 @@ func main() {
 		os.Exit(1)
 	}
 	defer conexion.Close()
-	var notificador core.Notificador = core.NotificadorConsola{}
-	if cfg.OTPCanal == "sms" {
-		if notificador, err = avisos.NuevoSNS(ctx, cfg.SMSRegion); err != nil {
-			slog.Error("sms", "err", err)
-			os.Exit(1)
-		}
+	notificador, err := avisos.Elegir(ctx, cfg)
+	if err != nil {
+		slog.Error("sms", "err", err)
+		os.Exit(1)
 	}
-	app := &core.App{Cfg: cfg, DB: conexion, Avisos: notificador}
+	correo, err := avisos.ElegirCorreo(cfg)
+	if err != nil {
+		slog.Error("correo", "err", err)
+		os.Exit(1)
+	}
+	app := &core.App{Cfg: cfg, DB: conexion, Avisos: notificador, Correo: correo}
 
 	pasada := func() { Tareas(ctx, app) }
 	pasada()

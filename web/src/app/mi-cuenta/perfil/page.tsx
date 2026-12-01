@@ -13,6 +13,7 @@ import { FormasDeEntrar } from "@/components/formas-de-entrar";
 import { Boton, Campo, Cargando, Entrada, EntradaClave, Modal, cn, useAvisar } from "@/components/ui";
 import { Titulo } from "@/components/admin/ui";
 import { FilaPedido, iniciales, type PedidoComprador } from "@/components/comprador/ui";
+import { CampoCorreo } from "@/components/cambiar-correo";
 
 type Resumen = { nombre: string; desde: string; pedidos: number; en_curso: number };
 const PESTANAS = [
@@ -76,18 +77,17 @@ export default function Perfil() {
 function Datos({ u, alGuardar }: { u: Usuario; alGuardar: () => void }) {
   const avisar = useAvisar();
   const [nombre, setNombre] = useState(u.nombre);
-  const [correo, setCorreo] = useState(u.email ?? "");
   const [guardando, setGuardando] = useState(false);
   useEffect(() => {
     setNombre(u.nombre);
-    setCorreo(u.email ?? "");
   }, [u]);
 
   async function guardar(e: React.FormEvent) {
     e.preventDefault();
     setGuardando(true);
     try {
-      await api.put("/me", { nombre, email: correo });
+      // El correo se cambia aparte (con contraseña y código): aquí se envía el actual.
+      await api.put("/me", { nombre, email: u.email ?? "" });
       avisar("Cambios guardados.");
       alGuardar();
     } catch (err) {
@@ -103,9 +103,7 @@ function Datos({ u, alGuardar }: { u: Usuario; alGuardar: () => void }) {
         <Campo etiqueta="Nombre y apellido">
           <Entrada value={nombre} onChange={(e) => setNombre(e.target.value)} required minLength={3} autoComplete="name" />
         </Campo>
-        <Campo etiqueta="Correo (opcional)">
-          <Entrada type="email" value={correo} onChange={(e) => setCorreo(e.target.value)} autoComplete="email" placeholder="tucorreo@ejemplo.com" />
-        </Campo>
+        <CampoCorreo correo={u.email ?? ""} alCambiar={alGuardar} />
         <Campo etiqueta="Celular" ayuda="Con este número entras y te llegan los avisos de tus pedidos. Cámbialo en Seguridad.">
           <Entrada value={u.celular} disabled className="bg-crema text-gris" />
         </Campo>
