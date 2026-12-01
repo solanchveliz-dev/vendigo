@@ -60,11 +60,11 @@ func TestCodigoDeRespaldoConSMS(t *testing.T) {
 	}
 }
 
-// Solo existen los métodos "app" y "sms".
+// Solo existen los métodos "app", "sms" y "correo": cualquier otro lo rechaza la base.
 func TestMetodoDeSegundoPasoValido(t *testing.T) {
 	necesitaBase(t)
 	uid := crearUsuario(t, "vendedor")
-	if _, err := base.Exec(`UPDATE usuarios SET mfa_metodo='correo' WHERE id=$1`, uid); err == nil {
+	if _, err := base.Exec(`UPDATE usuarios SET mfa_metodo='paloma' WHERE id=$1`, uid); err == nil {
 		t.Fatal("la base debía rechazar un método desconocido")
 	}
 }
