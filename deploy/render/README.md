@@ -18,7 +18,7 @@ Los valores de cada variable están en [`../variables.md`](../variables.md).
 
 ## 1. Base de datos: Neon
 1. **neon.com** → Sign up → **Continue with GitHub**.
-2. Proyecto `vendigo`, región **AWS US East (Ohio)**, la misma de las fotos.
+2. Proyecto `vendigo`, región **AWS US East 2 (Ohio)**, solo con *Postgres database*. Render y las fotos también están en Ohio.
 3. **Connect** → desactiva *Connection pooling* → copia la cadena. Es `DATABASE_URL`.
 
 ## 2. Fotos: Amazon S3 (los buckets ya existen)

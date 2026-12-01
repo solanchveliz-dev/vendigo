@@ -15,7 +15,7 @@ services:
     name: vendigo-api
     runtime: docker
     plan: free
-    region: virginia
+    region: ohio
     dockerContext: ./api
     dockerfilePath: ./api/Dockerfile
     healthCheckPath: /salud
@@ -82,7 +82,7 @@ services:
     name: vendigo-web
     runtime: docker
     plan: free
-    region: virginia
+    region: ohio
     dockerContext: ./web
     dockerfilePath: ./web/Dockerfile
     envVars:
