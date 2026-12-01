@@ -28,7 +28,7 @@ export default function Privacidad() {
           <ul>
             <li>Las contraseñas se guardan cifradas con un algoritmo de un solo sentido; nadie puede verlas.</li>
             <li>El DNI se guarda cifrado y los documentos de identidad solo los ve el equipo de verificación, quedando registrado cada acceso.</li>
-            <li>VendiGo no recibe el dinero de las ventas ni guarda datos de tarjetas: los pagos con tarjeta los procesa el proveedor que elige cada tienda, y los pagos a VendiGo por planes o impulsos, Culqi.</li>
+            <li>VendiGo no recibe el dinero de las ventas ni guarda datos de tarjetas: los pagos con tarjeta los procesa el proveedor que elige cada tienda, y los pagos a VendiGo por planes, impulsos o créditos de IA, Mercado Pago.</li>
             <li>Las capturas de pago, las fotos de reclamos y los documentos de identidad se guardan en un almacenamiento privado y solo se abren con enlaces temporales.</li>
             <li>Los datos se alojan en servicios de nube con acceso restringido.</li>
           </ul>

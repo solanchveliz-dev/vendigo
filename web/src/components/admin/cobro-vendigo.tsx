@@ -73,8 +73,8 @@ export function CobroVendiGoForm({ inicial, correo, alGuardar }: { inicial: Pago
   return (
     <Tarjeta titulo="Pagos manuales a VendiGo (desactivados)">
       <p className="mb-4 text-sm text-gris">
-        Las tiendas le pagan a VendiGo solo con Culqi (tarjeta o Yape) y cada compra se activa sola en cuanto Culqi aprueba el cobro. Estos datos de Yape, Plin, tarjeta y banco
-        se guardan, pero ya no se muestran a las tiendas. Las llaves de Culqi van en la configuración del servidor (CULQI_LLAVE_PUBLICA y CULQI_LLAVE_SECRETA), nunca aquí.
+        Las tiendas le pagan a VendiGo con Mercado Pago y cada compra se activa sola en cuanto Mercado Pago aprueba el pago. Estos datos de Yape, Plin, tarjeta y banco
+        se guardan, pero ya no se muestran a las tiendas. El Access Token de Mercado Pago va en la configuración del servidor (MP_VENDIGO_ACCESS_TOKEN), nunca aquí.
       </p>
       <div className="space-y-3">
         <Bloque icono={<Smartphone className="size-4" />} titulo="Yape" activo={on.yape} cambiar={(v) => setOn({ ...on, yape: v })}>

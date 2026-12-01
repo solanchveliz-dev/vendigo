@@ -56,7 +56,7 @@ export default function Impulsar({ params }: { params: Promise<{ id: string }> }
       {!p.activo || p.stock <= 0 ? (
         <Aviso tono="aviso">Solo puedes impulsar productos publicados y con stock.</Aviso>
       ) : pendiente ? (
-        <Aviso tono="aviso">Culqi ya cobró el impulso de este producto y el equipo de VendiGo lo está activando. Te avisamos apenas esté listo.</Aviso>
+        <Aviso tono="aviso">Este producto ya tiene un impulso con el pago en proceso. Termínalo o revísalo en <Link href="/vendedor/plan/pagos" className="font-bold underline">Pagos de tu plan</Link>.</Aviso>
       ) : (
         <div className="grid items-start gap-5 lg:grid-cols-[1fr_300px]">
           <div className="space-y-4">
@@ -95,7 +95,7 @@ export default function Impulsar({ params }: { params: Promise<{ id: string }> }
                 monto={paquete.precio_centimos}
                 vendigo={d.pago_vendigo}
                 alPagar={pagar}
-                crearPago={async () => (await api.post<{ id: string }>(`/vendedor/productos/${id}/destacar`, { dias: paquete.dias, metodo: "culqi", referencia: "" })).id}
+                crearPago={async () => (await api.post<{ id: string }>(`/vendedor/productos/${id}/destacar`, { dias: paquete.dias, metodo: "mercadopago", referencia: "" })).id}
                 alListo={() => router.push("/vendedor/impulsos")}
                 boton="Ya pagué, impulsar"
               />

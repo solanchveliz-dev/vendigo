@@ -23,11 +23,10 @@ export default function HerramientasIA() {
   const renueva = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1).toLocaleDateString("es-PE", { day: "numeric", month: "long" });
   const total = c.del_plan + c.extra;
 
-  // Los créditos extra se pagan solo con Culqi (tarjeta o Yape) a VendiGo y se suman cuando el cobro se aprueba.
-  const culqi: PagoVendiGo = {
+  // Los créditos extra se pagan a VendiGo con Mercado Pago y se suman cuando el pago se aprueba.
+  const cobro: PagoVendiGo = {
     yape: "", plin: "", titular: "", tarjeta_link: "", tarjeta_marcas: [], banco: "", cuenta: "", cci: "", banco_titular: "",
-    metodos: c.culqi_publica ? ["culqi"] : [],
-    culqi_publica: c.culqi_publica ?? "",
+    metodos: c.mercadopago ? ["mercadopago"] : [],
   };
 
   async function creditosListos() {
@@ -103,19 +102,19 @@ export default function HerramientasIA() {
 
       <Modal abierto={confirmar} onCerrar={() => setConfirmar(false)} titulo="Comprar 100 créditos de IA">
         <p className="mb-4 text-sm text-gris">
-          Pagas S/ 5.00 a VendiGo con tarjeta o Yape en el formulario seguro de Culqi. Los créditos se suman a los de este mes en cuanto se aprueba el pago y no pasan al
-          mes siguiente.
+          Pagas S/ 5.00 a VendiGo con Mercado Pago. Los créditos se suman a los de este mes en cuanto se aprueba el pago y no
+          pasan al mes siguiente.
         </p>
-        {culqi.metodos.length ? (
+        {cobro.metodos.length ? (
           <PagarAVendiGo
             concepto="+100 créditos de IA"
             monto={500}
-            vendigo={culqi}
+            vendigo={cobro}
             crearPago={async () => (await api.post<{ id: string }>("/vendedor/ia/creditos-extra")).id}
             alListo={creditosListos}
           />
         ) : (
-          <Aviso tono="aviso">La compra de créditos con Culqi todavía no está disponible. Escríbenos desde Ayuda.</Aviso>
+          <Aviso tono="aviso">La compra de créditos en línea todavía no está disponible. Escríbenos desde Ayuda.</Aviso>
         )}
         <Boton variante="secundario" className="mt-4" onClick={() => setConfirmar(false)}>Cerrar</Boton>
       </Modal>

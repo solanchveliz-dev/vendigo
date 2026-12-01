@@ -1,17 +1,47 @@
 "use client";
 
 import Link from "next/link";
+import { Suspense, useEffect, useRef } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronRight, ReceiptText } from "lucide-react";
-import { useApi } from "@/lib/api";
+import { api, ErrorApi, useApi } from "@/lib/api";
 import { soles } from "@/lib/formato";
-import { Boton, Cargando, Vacio } from "@/components/ui";
+import { Aviso, Boton, Cargando, Vacio, useAvisar } from "@/components/ui";
 import { ESTADO_PAGO_PLAN, METODOS, type PagoPlan, type PagoVendiGo } from "@/lib/pagos-plan";
 import { PagarAVendiGo } from "@/components/panel/pagar-vendigo";
 
 
 // "Pagos de tu plan": lo que la tienda le paga a VendiGo (mensualidad y extras).
+// useSearchParams necesita Suspense para que Next pueda generar la página.
 export default function PagosDelPlan() {
+  return (
+    <Suspense>
+      <Pagos />
+    </Suspense>
+  );
+}
+
+function Pagos() {
   const { datos, recargar } = useApi<{ pagos: PagoPlan[]; pago_vendigo: PagoVendiGo }>("/vendedor/plan/pagos");
+  const avisar = useAvisar();
+  const router = useRouter();
+  const params = useSearchParams();
+  const revisado = useRef(false);
+  const volviendo = params.get("mp");
+
+  // Al volver de Mercado Pago (?mp=<cobro>) se pide a la API que CONSULTE el pago en Mercado Pago.
+  // Lo que diga la dirección de vuelta (status=approved…) no se usa para aprobar nada.
+  useEffect(() => {
+    if (!volviendo || revisado.current) return;
+    revisado.current = true;
+    api
+      .post<{ estado: string; mensaje: string }>(`/vendedor/plan/pagos/${encodeURIComponent(volviendo)}/mercadopago/verificar`)
+      .then((r) => avisar(r.mensaje), (e) => avisar((e as ErrorApi).message))
+      .finally(() => {
+        router.replace("/vendedor/plan/pagos");
+        recargar();
+      });
+  }, [volviendo, avisar, router, recargar]);
 
   return (
     <div className="space-y-5">
@@ -21,8 +51,9 @@ export default function PagosDelPlan() {
       <div>
         <div className="mb-2 h-1 w-8 rounded-full bg-coral" />
         <h1 className="text-[34px] font-extrabold leading-tight text-pino">Pagos de tu plan</h1>
-        <p className="text-sm text-gris">Lo que le pagas a VendiGo con Culqi: tu plan, ventas extra, impulsos y créditos de IA. Es aparte de tus ventas: tus clientes te pagan directo a ti.</p>
+        <p className="text-sm text-gris">Lo que le pagas a VendiGo en línea: tu plan, ventas extra, impulsos y créditos de IA. Es aparte de tus ventas: tus clientes te pagan directo a ti.</p>
       </div>
+      {volviendo && <Aviso tono="info">Revisando tu pago en Mercado Pago…</Aviso>}
       {datos?.pagos.filter((p) => p.estado === "pendiente").map((p) => <PagarAVendiGo key={p.id} concepto={p.concepto} monto={p.monto_centimos} vendigo={datos.pago_vendigo} pagoId={p.id} referenciaInformada={p.referencia_tienda} alListo={recargar} />)}
 
       {!datos ? (

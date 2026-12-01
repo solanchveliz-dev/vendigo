@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Clock, Copy, CreditCard, ExternalLink, Landmark, Lock, Smartphone } from "lucide-react";
-import { pedirTokenCulqi } from "@/lib/culqi";
+import { Clock, Copy, CreditCard, ExternalLink, Landmark, RefreshCw, Smartphone, Wallet } from "lucide-react";
 import { api, ErrorApi } from "@/lib/api";
 import { soles } from "@/lib/formato";
 import { Aviso, Boton, Campo, Entrada, cn, useAvisar } from "@/components/ui";
@@ -10,7 +9,7 @@ import type { PagoVendiGo } from "@/lib/pagos-plan";
 
 type Metodo = PagoVendiGo["metodos"][number];
 const NOMBRE: Record<Metodo, { t: string; icono: React.ReactNode }> = {
-  culqi: { t: "Tarjeta o Yape (Culqi)", icono: <Lock className="size-4" /> },
+  mercadopago: { t: "Mercado Pago", icono: <Wallet className="size-4" /> },
   yape: { t: "Yape", icono: <Smartphone className="size-4" /> },
   plin: { t: "Plin", icono: <Smartphone className="size-4" /> },
   tarjeta: { t: "Tarjeta", icono: <CreditCard className="size-4" /> },
@@ -44,7 +43,7 @@ export function PagarAVendiGo({
   pagoId?: string;
   referenciaInformada?: string;
   alPagar?: (metodo: Metodo, referencia: string) => Promise<void>;
-  crearPago?: () => Promise<string>; // para Culqi cuando el pago aún no existe (impulsos): lo crea y devuelve su id
+  crearPago?: () => Promise<string>; // para Mercado Pago cuando el pago aún no existe (impulsos): lo crea y devuelve su id
   alListo?: () => void;
   boton?: string;
 }) {
@@ -55,19 +54,32 @@ export function PagarAVendiGo({
   const [error, setError] = useState("");
   const [enviando, setEnviando] = useState(false);
 
-  async function pagarCulqi() {
-    if (!vendigo?.culqi_publica) return;
+  // Mercado Pago: se abre el checkout de VendiGo. Al volver, la página de Pagos le pide a la API que CONSULTE el
+  // pago en Mercado Pago; volver no aprueba nada por sí solo.
+  async function pagarMP() {
     setError("");
     setEnviando(true);
     try {
-      const { token, email } = await pedirTokenCulqi(vendigo.culqi_publica, monto, `VendiGo · ${concepto}`);
       const id = pagoId ?? (crearPago ? await crearPago() : "");
       if (!id) throw new Error("No se pudo registrar el pago.");
-      const r = await api.post<{ mensaje: string }>(`/vendedor/plan/pagos/${id}/culqi`, { token, email });
-      avisar(r.mensaje);
-      alListo?.();
+      const r = await api.post<{ url: string }>(`/vendedor/plan/pagos/${id}/mercadopago`);
+      window.location.assign(r.url);
     } catch (e) {
       setError((e as ErrorApi).message || (e as Error).message);
+      setEnviando(false);
+    }
+  }
+
+  async function revisarMP() {
+    if (!pagoId) return;
+    setError("");
+    setEnviando(true);
+    try {
+      const r = await api.post<{ estado: string; mensaje: string }>(`/vendedor/plan/pagos/${pagoId}/mercadopago/verificar`);
+      avisar(r.mensaje);
+      if (r.estado !== "pendiente") alListo?.();
+    } catch (e) {
+      setError((e as ErrorApi).message);
     } finally {
       setEnviando(false);
     }
@@ -98,12 +110,12 @@ export function PagarAVendiGo({
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white text-aviso"><Clock className="size-5" /></span>
         <div className="min-w-0 flex-1 space-y-3 text-sm text-tinta">
           <p className="font-bold">Paga a VendiGo: {concepto} · {soles(monto)}</p>
-          {referenciaInformada?.startsWith("chr_") ? (
-            <p>Culqi ya cobró este pago ({referenciaInformada}). El equipo de VendiGo lo está activando y te avisa en cuanto esté listo.</p>
-          ) : referenciaInformada ? (
+          {referenciaInformada?.startsWith("mp:") ? (
+            <p>Mercado Pago ya aprobó este pago. El equipo de VendiGo lo está activando y te avisa en cuanto esté listo.</p>
+          ) : referenciaInformada && referenciaInformada !== "mp-iniciado" ? (
             <p>Ya nos avisaste tu pago (op. {referenciaInformada}). VendiGo lo está revisando y te avisa cuando esté activo.</p>
           ) : !metodos.length ? (
-            <p>El pago con Culqi (tarjeta o Yape) todavía no está activo en VendiGo. Escríbenos desde Ayuda.</p>
+            <p>El pago en línea todavía no está activo en VendiGo. Escríbenos desde Ayuda.</p>
           ) : (
             <>
               <div className="flex flex-wrap gap-2">
@@ -113,11 +125,16 @@ export function PagarAVendiGo({
                   </button>
                 ))}
               </div>
-              {vendigo && metodo === "culqi" && (
+              {metodo === "mercadopago" && (
                 <div className="space-y-2">
-                  <p>Pagas {soles(monto)} con tarjeta o Yape en el formulario seguro de Culqi y se activa al instante.</p>
+                  <p>Pagas {soles(monto)} en la página segura de Mercado Pago y vuelves aquí. Se activa en cuanto Mercado Pago aprueba el pago.</p>
                   {error && <Aviso tono="error">{error}</Aviso>}
-                  <Boton onClick={pagarCulqi} cargando={enviando}><Lock className="size-4" /> Pagar {soles(monto)}</Boton>
+                  <div className="flex flex-wrap gap-2">
+                    <Boton onClick={pagarMP} cargando={enviando}><Wallet className="size-4" /> Pagar {soles(monto)} con Mercado Pago</Boton>
+                    {referenciaInformada === "mp-iniciado" && (
+                      <Boton variante="secundario" onClick={revisarMP} disabled={enviando}><RefreshCw className="size-4" /> Ya pagué, revisar</Boton>
+                    )}
+                  </div>
                 </div>
               )}
               {vendigo && metodo === "yape" && <div className="grid gap-2 sm:grid-cols-2"><Dato k="Yape de VendiGo" v={vendigo.yape} copiar /><Dato k="Titular" v={vendigo.titular} /></div>}
@@ -138,7 +155,7 @@ export function PagarAVendiGo({
                   {vendigo.cci && <Dato k="CCI" v={vendigo.cci} copiar />}
                 </div>
               )}
-              {metodo !== "culqi" && (<>
+              {metodo !== "mercadopago" && (<>
               <Campo etiqueta="N.° de operación de tu pago">
                 <Entrada value={ref} onChange={(e) => setRef(e.target.value.replace(/\s/g, ""))} maxLength={40} placeholder="Ej. 12345678" />
               </Campo>

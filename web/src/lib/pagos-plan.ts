@@ -1,5 +1,5 @@
 // Pagos que la tienda le hace a VendiGo: plan, ventas extra, impulsos y créditos de IA.
-// Se pagan solo con Culqi (tarjeta o Yape) y se activan en cuanto Culqi aprueba el cobro.
+// Se pagan con Mercado Pago y se activan en cuanto el proveedor aprueba el cobro.
 export type PagoPlan = {
   id: string;
   concepto: string;
@@ -20,7 +20,7 @@ export const TIPO_COBRO: Record<string, { t: string; d: string }> = {
   proteccion: { t: "Protección (anterior)", d: "Servicio que ya no se ofrece" },
 };
 
-// Métodos con los que se registraron los pagos a VendiGo (hoy solo Culqi; los demás son de pagos antiguos).
+// Métodos para pagarle a VendiGo: Mercado Pago; los demás son de pagos antiguos y ya no se ofrecen.
 export type PagoVendiGo = {
   yape: string;
   plin: string;
@@ -31,11 +31,10 @@ export type PagoVendiGo = {
   cuenta: string;
   cci: string;
   banco_titular: string;
-  metodos: ("culqi" | "yape" | "plin" | "tarjeta" | "transferencia")[];
-  culqi_publica: string;
+  metodos: ("mercadopago" | "yape" | "plin" | "tarjeta" | "transferencia")[];
 };
 
-export const METODOS: Record<string, string> = { culqi: "Culqi (tarjeta o Yape)", yape: "Yape a VendiGo", plin: "Plin a VendiGo", tarjeta: "Tarjeta", transferencia: "Transferencia a VendiGo" };
+export const METODOS: Record<string, string> = { mercadopago: "Mercado Pago", yape: "Yape a VendiGo", plin: "Plin a VendiGo", tarjeta: "Tarjeta", transferencia: "Transferencia a VendiGo" };
 
 export const ESTADO_PAGO_PLAN: Record<PagoPlan["estado"], { t: string; clase: string }> = {
   pendiente: { t: "Pendiente de pago", clase: "bg-aviso-claro text-aviso" },

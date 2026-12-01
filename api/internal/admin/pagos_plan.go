@@ -15,8 +15,8 @@ import (
 )
 
 // Cobros de VendiGo (planes, ventas extra, impulsos y créditos de IA): aquí VendiGo SÍ es quien vende su servicio,
-// así que el dinero llega a su propia cuenta, siempre con Culqi. Todo se activa solo al aprobarse el cobro;
-// el admin solo activa a mano un cobro que Culqi aprobó y que no se llegó a aplicar, o lo rechaza.
+// así que el dinero llega a su propia cuenta de Mercado Pago. Todo se activa solo al aprobarse el pago;
+// el admin solo activa a mano un pago que Mercado Pago aprobó y que no se llegó a aplicar, o lo rechaza.
 
 type PagoPlanAdmin struct {
 	ID         string     `json:"id"`
@@ -64,7 +64,7 @@ func (m *Modulo) confirmarPagoPlan(w http.ResponseWriter, r *http.Request) error
 	}
 	in.Referencia = strings.TrimSpace(in.Referencia)
 	if len(in.Referencia) < 4 {
-		return httpx.Invalido("Escribe el código del cobro de Culqi (empieza con chr_).")
+		return httpx.Invalido("Escribe el n.° del pago de Mercado Pago.")
 	}
 	id := chi.URLParam(r, "id")
 	err := m.app.EnTransaccion(ctx, func(tx *sql.Tx) error {

@@ -25,6 +25,8 @@ const (
 
 func (m *Modulo) RutasPublicas(r chi.Router) {
 	r.Method("GET", "/planes", httpx.Handler(m.listar))
+	// Aviso de Mercado Pago por los cobros de VendiGo (siempre firmado; el pago se consulta en la API).
+	r.Method("POST", "/mercadopago/vendigo/webhook", httpx.Handler(m.webhookMP))
 }
 
 func (m *Modulo) RutasVendedor(r chi.Router) {
@@ -33,7 +35,8 @@ func (m *Modulo) RutasVendedor(r chi.Router) {
 	r.Method("POST", "/plan/ventas-extra", httpx.Handler(m.comprarExtra))
 	r.Method("GET", "/plan/pagos", httpx.Handler(m.pagos))
 	r.Method("POST", "/plan/pagos/{id}/informar", httpx.Handler(m.informarPago))
-	r.Method("POST", "/plan/pagos/{id}/culqi", httpx.Handler(m.pagarConCulqi))
+	r.Method("POST", "/plan/pagos/{id}/mercadopago", httpx.Handler(m.pagarConMP))
+	r.Method("POST", "/plan/pagos/{id}/mercadopago/verificar", httpx.Handler(m.verificarMP))
 	r.Method("GET", "/destacados", httpx.Handler(m.destacados))
 	r.Method("POST", "/productos/{id}/destacar", httpx.Handler(m.destacar))
 }
@@ -148,7 +151,7 @@ func (m *Modulo) actual(w http.ResponseWriter, r *http.Request) error {
 }
 
 // cambiar activa otro plan. El primer plan de pago tiene el primer mes gratis.
-// Un plan de pago crea su cobro y se activa solo cuando Culqi lo aprueba (POST /plan/pagos/{id}/culqi).
+// Un plan de pago crea su cobro y se activa solo cuando Mercado Pago lo aprueba (POST /plan/pagos/{id}/mercadopago).
 func (m *Modulo) cambiar(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	tid, err := tiendas.ID(ctx, m.app)
@@ -182,12 +185,12 @@ func (m *Modulo) cambiar(w http.ResponseWriter, r *http.Request) error {
 		gratis := precio > 0 && u.PuedeMesGratis
 		usr, _ := httpx.UsuarioDe(ctx)
 		if precio > 0 && !gratis {
-			// Plan de pago: se cobra con Culqi y se activa solo al aprobarse el cobro.
-			if !m.culqiListo() {
-				return errSinCulqi
+			// Plan de pago: se cobra con Mercado Pago y se activa solo al aprobarse el cobro.
+			if !m.cobroListo() {
+				return errSinPagoEnLinea
 			}
 			if err := tx.QueryRowContext(ctx, `INSERT INTO pagos_plan (tienda_id, concepto, monto_centimos, metodo, estado, tipo, plan_id)
-				VALUES ($1,$2,$3,'culqi','pendiente','plan',$4) RETURNING id::text`, tid, "Plan "+nombre, precio, in.PlanID).Scan(&pagoID); err != nil {
+				VALUES ($1,$2,$3,$5,'pendiente','plan',$4) RETURNING id::text`, tid, "Plan "+nombre, precio, in.PlanID, metodoEnLinea).Scan(&pagoID); err != nil {
 				return err
 			}
 			m.app.Auditar(ctx, tx, usr.ID, "pedir_plan", "tienda", tid, map[string]any{"plan": in.PlanID, "monto": precio})
@@ -226,13 +229,13 @@ func AplicarPlan(ctx context.Context, tx *sql.Tx, tid, planID string, mesGratis 
 }
 
 // Créditos de IA extra: compra opcional cuando a la tienda se le acaban los del plan.
-// Solo se pagan con Culqi (a la cuenta de VendiGo) y se entregan recién cuando el cobro se aprueba.
+// Se pagan con Mercado Pago (a la cuenta de VendiGo) y se entregan recién cuando el cobro se aprueba.
 const (
 	PaqueteCreditosIA = 100
 	PrecioCreditosIA  = 500 // S/ 5
 )
 
-// AplicarCreditosIA suma los créditos del mes cuando Culqi aprobó su pago.
+// AplicarCreditosIA suma los créditos del mes cuando Mercado Pago aprobó su pago.
 func AplicarCreditosIA(ctx context.Context, tx *sql.Tx, tid string, monto int) error {
 	_, err := tx.ExecContext(ctx, `INSERT INTO creditos_extra (tienda_id, cantidad, monto_centimos, periodo) VALUES ($1,$2,$3,$4)`,
 		tid, PaqueteCreditosIA, monto, inicioMes().Format("2006-01-02"))
@@ -259,8 +262,8 @@ func (m *Modulo) comprarExtra(w http.ResponseWriter, r *http.Request) error {
 	if u.VentasLimite == nil {
 		return httpx.Conflicto("ilimitado", "Tu plan tiene ventas ilimitadas.")
 	}
-	if !m.culqiListo() {
-		return errSinCulqi
+	if !m.cobroListo() {
+		return errSinPagoEnLinea
 	}
 	var pagoID string
 	err = m.app.EnTransaccion(ctx, func(tx *sql.Tx) error {
@@ -268,9 +271,9 @@ func (m *Modulo) comprarExtra(w http.ResponseWriter, r *http.Request) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM pagos_plan WHERE tienda_id=$1 AND tipo='ventas_extra' AND estado='pendiente' AND referencia_tienda=''`, tid); err != nil {
 			return err
 		}
-		// Se cobra con Culqi y las ventas se suman solo al aprobarse el cobro.
+		// Se cobra en línea y las ventas se suman solo al aprobarse el cobro.
 		return tx.QueryRowContext(ctx, `INSERT INTO pagos_plan (tienda_id, concepto, monto_centimos, metodo, estado, tipo)
-			VALUES ($1,$2,$3,'culqi','pendiente','ventas_extra') RETURNING id::text`, tid, fmt.Sprintf("+%d ventas", paqueteVentas), paquetePrecio).Scan(&pagoID)
+			VALUES ($1,$2,$3,$4,'pendiente','ventas_extra') RETURNING id::text`, tid, fmt.Sprintf("+%d ventas", paqueteVentas), paquetePrecio, metodoEnLinea).Scan(&pagoID)
 	})
 	if err != nil {
 		return err
@@ -306,7 +309,7 @@ func (m *Modulo) pagos(w http.ResponseWriter, r *http.Request) error {
 		rows.Scan(&p.ID, &p.Concepto, &p.Monto, &p.Metodo, &p.Estado, &p.Ref, &p.RefT, &p.Motivo, &p.Fecha)
 		out = append(out, p)
 	}
-	// Cómo pagarle a VendiGo: solo Culqi. Lo comprado se activa en cuanto Culqi aprueba el cobro.
+	// Cómo pagarle a VendiGo: en línea. Lo comprado se activa en cuanto el proveedor aprueba el cobro.
 	httpx.OK(w, map[string]any{"pagos": out, "pago_vendigo": m.cobro(ctx)})
 	return nil
 }

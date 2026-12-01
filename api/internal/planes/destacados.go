@@ -75,7 +75,7 @@ func (m *Modulo) destacados(w http.ResponseWriter, r *http.Request) error {
 		Monto       int        `json:"monto_centimos"`
 	}
 	lista := []item{}
-	// Pagados con Culqi que todavía no se activaron (caso raro: el equipo de VendiGo los revisa).
+	// Pagados con Mercado Pago que todavía no se activaron (caso raro: el equipo de VendiGo los revisa).
 	rows, err := m.app.DB.QueryContext(ctx, `SELECT p.id, p.nombre, (SELECT key FROM producto_imagenes i WHERE i.producto_id=p.id ORDER BY orden LIMIT 1), pp.dias, pp.monto_centimos
 		FROM pagos_plan pp JOIN productos p ON p.id=pp.producto_id WHERE pp.tienda_id=$1 AND pp.tipo='destacado' AND pp.estado='pendiente' AND pp.referencia_tienda LIKE 'chr\_%'`, tid)
 	if err != nil {
@@ -122,8 +122,8 @@ func (m *Modulo) destacados(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// POST /vendedor/productos/{id}/destacar {dias}: crea el cobro del impulso para pagarlo con Culqi.
-// El producto empieza a destacar en cuanto Culqi aprueba el cobro.
+// POST /vendedor/productos/{id}/destacar {dias}: crea el cobro del impulso para pagarlo con Mercado Pago.
+// El producto empieza a destacar en cuanto Mercado Pago aprueba el pago.
 func (m *Modulo) destacar(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	tid, err := tiendas.ID(ctx, m.app)
@@ -142,11 +142,11 @@ func (m *Modulo) destacar(w http.ResponseWriter, r *http.Request) error {
 	if !slices.Contains(DiasImpulso, in.Dias) {
 		return httpx.Invalido("Elige cuántos días quieres impulsar tu producto: 3, 7 o 15.")
 	}
-	// Los impulsos se pagan solo con Culqi, justo después (POST /plan/pagos/{id}/culqi), y se activan al aprobarse.
-	if !m.culqiListo() {
-		return errSinCulqi
+	// Los impulsos se pagan con Mercado Pago justo después y se activan al aprobarse.
+	if !m.cobroListo() {
+		return errSinPagoEnLinea
 	}
-	in.Metodo, in.Referencia = "culqi", ""
+	in.Metodo, in.Referencia = metodoEnLinea, ""
 	base, diasBase := PrecioDestacado(ctx, m.app.DB)
 	precio := precioImpulso(base, diasBase, in.Dias)
 	pid := chi.URLParam(r, "id")
@@ -165,12 +165,13 @@ func (m *Modulo) destacar(w http.ResponseWriter, r *http.Request) error {
 		if !activo || stock <= 0 {
 			return httpx.Invalido("Solo puedes impulsar productos publicados y con stock.")
 		}
-		// Un intento con Culqi que no llegó a cobrarse no bloquea un nuevo intento.
-		tx.ExecContext(ctx, `DELETE FROM pagos_plan WHERE producto_id::text=$1 AND tipo='destacado' AND estado='pendiente' AND metodo='culqi' AND referencia_tienda=''`, pid)
+		// Un intento que no llegó a pagarse no bloquea uno nuevo. Uno que ya pasó por Mercado Pago (mp-iniciado)
+		// no se borra: su pago podría aprobarse después; se revisa desde Pagos.
+		tx.ExecContext(ctx, `DELETE FROM pagos_plan WHERE producto_id::text=$1 AND tipo='destacado' AND estado='pendiente' AND metodo='mercadopago' AND referencia_tienda=''`, pid)
 		var pendiente bool
 		tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pagos_plan WHERE producto_id::text=$1 AND tipo='destacado' AND estado='pendiente')`, pid).Scan(&pendiente)
 		if pendiente {
-			return httpx.Conflicto("pago_pendiente", "Este producto ya tiene un impulso pagado que se está activando.")
+			return httpx.Conflicto("pago_pendiente", "Este producto ya tiene un impulso en proceso de pago. Revísalo en Plan → Pagos.")
 		}
 		return tx.QueryRowContext(ctx, `INSERT INTO pagos_plan (tienda_id, concepto, monto_centimos, metodo, estado, tipo, producto_id, dias, referencia_tienda)
 			VALUES ($1,$2,$3,$7,'pendiente','destacado',$4,$5,$6) RETURNING id`, tid, fmt.Sprintf("Impulsar «%s» %d días", nombre, in.Dias), precio, pid, in.Dias, in.Referencia, in.Metodo).Scan(&pagoID)
@@ -178,7 +179,7 @@ func (m *Modulo) destacar(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	httpx.JSON(w, http.StatusCreated, map[string]any{"id": pagoID, "mensaje": "Paga con Culqi y tu producto empieza a destacar al instante."})
+	httpx.JSON(w, http.StatusCreated, map[string]any{"id": pagoID, "mensaje": "Paga con Mercado Pago y tu producto empieza a destacar en cuanto se apruebe el pago."})
 	return nil
 }
 

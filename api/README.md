@@ -22,7 +22,7 @@ internal/
   pagos/         estado del pago de cada pedido y reglas del fondo de emergencia (VendiGo no recibe el dinero)
   compras/       compra sin cuenta con código SMS y seguimiento por enlace secreto
   billetera/     verificación de identidad, avisos y días hábiles (ya no maneja dinero)
-  planes/        planes con cupo de ventas, ventas extra e impulsos (cobro de VendiGo con Culqi)
+  planes/        planes con cupo de ventas, ventas extra e impulsos (cobro de VendiGo con Mercado Pago)
   admin/         panel del administrador
   libro/         Libro de Reclamaciones y datos legales
   ia/            herramientas de IA con créditos (Amazon Bedrock)

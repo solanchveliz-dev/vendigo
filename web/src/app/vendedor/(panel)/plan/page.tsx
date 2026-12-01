@@ -57,7 +57,7 @@ export default function TuSuscripcion() {
       uso.setDatos(nuevo);
       ia.recargar();
       pagos.recargar();
-      avisar(nuevo.plan.id === elegido.id ? `Listo: ahora estás en el plan ${elegido.nombre}.` : `Paga ${soles(elegido.precio_centimos)} con Culqi y tu plan ${elegido.nombre} se activa al instante.`);
+      avisar(nuevo.plan.id === elegido.id ? `Listo: ahora estás en el plan ${elegido.nombre}.` : `Paga ${soles(elegido.precio_centimos)} con Mercado Pago y tu plan ${elegido.nombre} se activa en cuanto se aprueba el pago.`);
       setElegido(null);
     } catch (e) {
       avisar((e as ErrorApi).message, "error");
@@ -71,7 +71,7 @@ export default function TuSuscripcion() {
     try {
       uso.setDatos(await api.post<UsoPlan>("/vendedor/plan/ventas-extra"));
       pagos.recargar();
-      avisar("Paga S/ 5.00 con Culqi y tus 20 ventas se suman al instante.");
+      avisar("Paga S/ 5.00 con Mercado Pago y tus 20 ventas se suman en cuanto se apruebe.");
       setExtra(false);
     } catch (e) {
       avisar((e as ErrorApi).message, "error");
@@ -86,7 +86,7 @@ export default function TuSuscripcion() {
   const subtitulo = `Plan actual: ${actual.nombre}${actual.precio_centimos ? ` · ${soles(actual.precio_centimos).replace(".00", "")} al mes` : " · sin costo"}${
     u.mes_gratis && u.proximo_cobro ? ` · primer mes gratis hasta el ${fecha(u.proximo_cobro)}` : u.proximo_cobro ? ` · próximo cobro el ${fecha(u.proximo_cobro)}` : ""
   }`;
-  // Cobros que la tienda pidió y todavía no pagó (cada uno se paga con Culqi y se activa al aprobarse).
+  // Cobros que la tienda pidió y todavía no pagó (cada uno se paga con Mercado Pago y se activa al aprobarse).
   const pendientes = pagos.datos?.pagos.filter((p) => p.estado === "pendiente") ?? [];
   const recargarTodo = () => {
     uso.recargar();
@@ -236,8 +236,8 @@ export default function TuSuscripcion() {
               {elegido.precio_centimos === 0
                 ? `Vuelves al plan Gratis hoy: ${elegido.ventas_mes} ventas al mes y sin pronóstico ni analista de ventas.`
                 : gratisMes
-                  ? `El cambio es inmediato y tu primer mes es gratis. Luego pagas ${soles(elegido.precio_centimos)} al mes a VendiGo con Culqi (tarjeta o Yape). Puedes cambiar cuando quieras.`
-                  : `Pagas ${soles(elegido.precio_centimos)} a VendiGo con Culqi (tarjeta o Yape) y tu plan se activa en cuanto se aprueba el pago.`}
+                  ? `El cambio es inmediato y tu primer mes es gratis. Luego pagas ${soles(elegido.precio_centimos)} al mes a VendiGo con Mercado Pago. Puedes cambiar cuando quieras.`
+                  : `Pagas ${soles(elegido.precio_centimos)} a VendiGo con Mercado Pago y tu plan se activa en cuanto se aprueba el pago.`}
               {sobran > 0 && ` Tienes ${u.productos_publicados} productos publicados y este plan permite ${elegido.productos_max}: no podrás publicar nuevos hasta ocultar ${sobran}.`}
             </div>
             <div className="flex flex-wrap gap-2">
@@ -249,7 +249,7 @@ export default function TuSuscripcion() {
       </Modal>
 
       <Modal abierto={extra} onCerrar={() => setExtra(false)} titulo="¿Comprar 20 ventas más?">
-        <p className="text-sm text-gris">Pagas S/ 5.00 a VendiGo con Culqi (tarjeta o Yape) y las 20 ventas se suman a tu cupo de este mes en cuanto se aprueba el pago. Las ventas extra no pasan al mes siguiente.</p>
+        <p className="text-sm text-gris">Pagas S/ 5.00 a VendiGo con Mercado Pago y las 20 ventas se suman a tu cupo de este mes en cuanto se aprueba el pago. Las ventas extra no pasan al mes siguiente.</p>
         <div className="mt-4 flex gap-2">
           <Boton cargando={ocupado} onClick={comprarExtra}>Comprar por S/ 5</Boton>
           <Boton variante="secundario" onClick={() => setExtra(false)}>Cancelar</Boton>

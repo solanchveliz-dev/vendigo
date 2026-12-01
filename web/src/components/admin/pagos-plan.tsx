@@ -28,8 +28,8 @@ type PagoPlan = {
 const TIPOS = ["plan", "ventas_extra", "destacado", "creditos_ia"] as const;
 const POR_PAGINA = 15;
 
-// Cobrado por Culqi pero no se llegó a activar (caso raro): es lo único que el admin revisa a mano.
-const sinActivar = (p: PagoPlan) => p.estado === "pendiente" && p.referencia_tienda.startsWith("chr_");
+// Aprobado por Mercado Pago pero no se llegó a activar (caso raro): es lo único que el admin revisa a mano.
+const sinActivar = (p: PagoPlan) => p.estado === "pendiente" && p.referencia_tienda.startsWith("mp:");
 
 function estadoDe(p: PagoPlan): { t: string; tono: "ok" | "aviso" | "error" | "neutro" } {
   if (p.estado === "confirmado") return { t: p.monto_centimos ? "Pagado" : "Gratis", tono: "ok" };
@@ -40,8 +40,8 @@ function estadoDe(p: PagoPlan): { t: string; tono: "ok" | "aviso" | "error" | "n
   return { t: "Sin pagar", tono: "neutro" };
 }
 
-// Cobros de VendiGo: lo que las tiendas le pagan a VendiGo con Culqi (plan, ventas extra, impulsos y créditos de IA).
-// Todo se activa solo en cuanto Culqi aprueba el cobro; el admin no confirma pagos.
+// Cobros de VendiGo: lo que las tiendas le pagan a VendiGo con Mercado Pago (plan, ventas extra, impulsos y créditos de IA).
+// Todo se activa solo en cuanto Mercado Pago aprueba el pago; el admin no confirma pagos.
 export function PagosPlan() {
   const { datos, recargar } = useApi<{ pagos: PagoPlan[] }>("/admin/pagos-plan");
   const [tipo, setTipo] = useState<(typeof TIPOS)[number] | "">("");
@@ -85,8 +85,8 @@ export function PagosPlan() {
           </span>
           <span className="text-xs text-gris">
             {p.concepto} · {fechaHora(p.creado_en)}
-            {p.estado === "confirmado" && p.referencia ? ` · ${p.metodo === "culqi" ? "Culqi" : METODOS[p.metodo] ?? p.metodo} ${p.referencia}` : ""}
-            {sinActivar(p) && ` · Cobro de Culqi ${p.referencia_tienda}`}
+            {p.estado === "confirmado" && p.referencia ? ` · ${METODOS[p.metodo] ?? p.metodo} ${p.referencia}` : ""}
+            {sinActivar(p) && ` · Pago de Mercado Pago ${p.referencia_tienda.slice(3)}`}
             {p.motivo_rechazo && ` · ${p.motivo_rechazo}`}
           </span>
         </span>
@@ -112,15 +112,15 @@ export function PagosPlan() {
       }
     >
       <p className="mb-4 text-sm text-gris">
-        Lo que las tiendas le pagan a VendiGo con Culqi (tarjeta o Yape). Cada compra se activa sola en cuanto Culqi aprueba el cobro: no hay que confirmar nada.
+        Lo que las tiendas le pagan a VendiGo con Mercado Pago. Cada compra se activa sola en cuanto se aprueba el cobro: no hay que confirmar nada.
       </p>
 
       {porRevisar.length > 0 && (
         <div className="mb-4 rounded-2xl bg-aviso-claro/70 p-4 ring-1 ring-aviso/20">
           <p className="flex items-center gap-2 font-bold text-tinta">
-            <AlertTriangle className="size-4 text-aviso" /> Cobrados por Culqi que no se activaron ({porRevisar.length})
+            <AlertTriangle className="size-4 text-aviso" /> Cobrados que no se activaron ({porRevisar.length})
           </p>
-          <p className="mt-1 text-xs text-gris">Culqi cobró, pero algo falló al activar la compra. Verifica el cobro en el panel de Culqi y actívalo, o recházalo y devuelve el dinero desde Culqi.</p>
+          <p className="mt-1 text-xs text-gris">El proveedor cobró, pero algo falló al activar la compra. Verifica el cobro en tu panel de Mercado Pago y actívalo, o recházalo y devuelve el dinero desde Mercado Pago.</p>
           <div className="mt-2">{porRevisar.map((p) => fila(p, true))}</div>
         </div>
       )}
@@ -146,15 +146,15 @@ export function PagosPlan() {
         lista.map((p) => fila(p, false))
       )}
 
-      <Modal abierto={!!abrir} onCerrar={() => setAbrir(null)} titulo={abrir?.accion === "confirmar" ? "Activar cobro de Culqi" : "Rechazar cobro"}>
+      <Modal abierto={!!abrir} onCerrar={() => setAbrir(null)} titulo={abrir?.accion === "confirmar" ? "Activar cobro aprobado" : "Rechazar cobro"}>
         {abrir && (
           <div className="space-y-4">
             <p className="text-sm text-gris">
               {abrir.p.tienda} · {TIPO_COBRO[abrir.p.tipo]?.t ?? abrir.p.tipo} · {abrir.p.concepto} · <b className="text-tinta">{soles(abrir.p.monto_centimos)}</b>
             </p>
             {abrir.accion === "confirmar" ? (
-              <Campo etiqueta="Código del cobro de Culqi" ayuda="Verifica en el panel de Culqi que este cobro esté aprobado antes de activarlo.">
-                <Entrada value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={40} placeholder="chr_…" />
+              <Campo etiqueta="N.° del pago de Mercado Pago" ayuda="Verifica en tu panel de Mercado Pago que este pago esté aprobado antes de activarlo.">
+                <Entrada value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={40} placeholder="Ej. 1234567890" />
               </Campo>
             ) : (
               <Area value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="¿Por qué se rechaza? (lo verá la tienda)" maxLength={300} />

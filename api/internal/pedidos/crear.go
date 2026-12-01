@@ -260,7 +260,7 @@ func Crear(ctx context.Context, app *core.App, tx *sql.Tx, in PedidoNuevo) (stri
 		return "", "", err
 	}
 	err := tx.QueryRowContext(ctx, `INSERT INTO pedidos (tienda_id, comprador_id, comprador_nombre, comprador_celular, comprador_dni_cifrado, entrega,
-		direccion, distrito, ciudad, referencia, agencia, agencia_sede, codigo_recojo, metodo_pago, pago_estado, culqi_cargo_id,
+		direccion, distrito, ciudad, referencia, agencia, agencia_sede, codigo_recojo, metodo_pago, pago_estado, cargo_proveedor_id,
 		subtotal_centimos, envio_centimos, total_centimos, nota_comprador, codigo, dia_recojo)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20, COALESCE($21, 'VG-' || nextval('pedidos_codigo_seq')), NULLIF($22, '')::date) RETURNING id, codigo`,
 		in.TiendaID, comprador, in.Nombre, in.Celular, dni, in.Entrega, in.Direccion, in.Distrito, in.Ciudad, in.Referencia,

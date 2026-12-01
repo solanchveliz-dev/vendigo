@@ -62,11 +62,6 @@ type Config struct {
 	IAModelo    string
 	IARegion    string
 
-	// Culqi: cobro de VendiGo a las tiendas (planes, ventas extra e impulsos). Nunca se usa para las ventas.
-	// La llave secreta solo vive en .env / Secrets Manager: jamás en el repositorio.
-	CulqiPublica string
-	CulqiSecreta string
-
 	// Mercado Pago (opcional por tienda): cada tienda vincula SU cuenta con OAuth y cobra directo; VendiGo no
 	// recibe el dinero (comisión del marketplace en cero). Vacío = la opción no aparece.
 	GoogleClientID     string // ingreso con Google (vacío = el botón no aparece)
@@ -77,6 +72,10 @@ type Config struct {
 	MPAPIURL           string
 	MPAuthURL          string
 	MPPrueba           bool // usa el checkout de prueba (sandbox_init_point)
+	// MPVendiGoToken: Access Token de la cuenta de Mercado Pago DE VENDIGO. Solo cobra lo que las tiendas le
+	// pagan a VendiGo (planes, ventas extra, impulsos y créditos de IA); nunca las ventas de las tiendas.
+	// En pruebas es el de "Credenciales de prueba". Vacío = el pago con Mercado Pago no aparece.
+	MPVendiGoToken string
 
 	// DemoComprador habilita en el servidor el panel que simula acciones del comprador (pedidos de prueba,
 	// preguntas). Solo para la demostración de la tesis: los pedidos quedan marcados como prueba y nunca envían SMS.
@@ -87,6 +86,9 @@ type Config struct {
 func (c Config) GoogleListo() bool { return c.GoogleClientID != "" && c.GoogleClientSecret != "" }
 
 func (c Config) MercadoPagoListo() bool { return c.MPClientID != "" && c.MPClientSecret != "" }
+
+// CobroMPListo: VendiGo puede cobrar sus planes y créditos con su propia cuenta de Mercado Pago.
+func (c Config) CobroMPListo() bool { return c.MPVendiGoToken != "" }
 
 func (c Config) EsDev() bool { return c.Entorno == "dev" }
 
@@ -172,8 +174,6 @@ func Carga() Config {
 		TwilioServicio:     env("TWILIO_SERVICIO", ""),
 		TwilioURL:          env("TWILIO_URL", ""),
 		IAProveedor:        env("IA_PROVEEDOR", "simulado"),
-		CulqiPublica:       env("CULQI_LLAVE_PUBLICA", ""),
-		CulqiSecreta:       env("CULQI_LLAVE_SECRETA", ""),
 		IAModelo:           modeloIA(env("IA_PROVEEDOR", "simulado"), env("IA_MODELO", "")),
 		GeminiClave:        env("GEMINI_API_KEY", ""),
 		GeminiURL:          env("GEMINI_URL", ""),
@@ -187,6 +187,7 @@ func Carga() Config {
 		MPAPIURL:           strings.TrimRight(env("MP_API_URL", "https://api.mercadopago.com"), "/"),
 		MPAuthURL:          env("MP_AUTH_URL", "https://auth.mercadopago.com/authorization"),
 		MPPrueba:           env("MP_PRUEBA", "1") == "1",
+		MPVendiGoToken:     env("MP_VENDIGO_ACCESS_TOKEN", ""),
 	}
 }
 

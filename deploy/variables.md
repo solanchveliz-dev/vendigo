@@ -72,6 +72,7 @@ Una sola lista para todos los despliegues. Las marcadas con 🔒 son **secretas*
 | Variable | Qué es | De dónde sale |
 |---|---|---|
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` 🔒 | Botón "Continuar con Google" | Google Cloud → Credenciales. URI de redirección: `<WEB_URL>/api/sesion/google/vuelta` |
-| `CULQI_LLAVE_PUBLICA`, `CULQI_LLAVE_SECRETA` 🔒 | Cobros de planes y créditos | Panel de Culqi (llaves de prueba en la demo) |
 | `MP_CLIENT_ID`, `MP_CLIENT_SECRET` 🔒, `MP_WEBHOOK_SECRET` 🔒, `MP_PRUEBA` | Mercado Pago | Panel de desarrolladores de Mercado Pago. Con `MP_CLIENT_ID`, la clave de webhooks es obligatoria |
+| `MP_VENDIGO_ACCESS_TOKEN` 🔒 | Cobros de VendiGo (planes, ventas extra, impulsos, créditos de IA) con la cuenta de Mercado Pago de VendiGo | Mercado Pago Developers → Tus integraciones → tu aplicación → Credenciales de prueba → Access Token. Nunca el de producción durante las pruebas |
+| `MP_WEBHOOK_SECRET` 🔒 | Valida que los avisos vienen de Mercado Pago | Tu aplicación → Webhooks → Clave secreta. Sin ella, todo aviso se rechaza y el pago se confirma al volver (consultando la API) |
 | `DEMO_COMPRADOR` | Panel que simula al comprador (solo demostración) | `0` en uso real |

@@ -36,7 +36,7 @@ Es `ENCRYPTION_KEY`. Guárdala también en un gestor de contraseñas.
 ## 4. Frontend y backend: Render
 1. **render.com** → Get Started → **GitHub**.
 2. **New → Blueprint** → repositorio `solanchveliz-dev/vendigo`, rama `develop`. Render lee [`render.yaml`](../../render.yaml) y prepara los dos servicios.
-3. Completa lo que pide (ver [`../variables.md`](../variables.md)): `WEB_URL`, `API_URL`, `DATABASE_URL`, `ENCRYPTION_KEY`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `SMTP_CLAVE`, `TWILIO_SID`, `TWILIO_TOKEN` y `GEMINI_API_KEY`. Google y Culqi pueden quedar vacíos.
+3. Completa lo que pide (ver [`../variables.md`](../variables.md)): `WEB_URL`, `API_URL`, `DATABASE_URL`, `ENCRYPTION_KEY`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `SMTP_CLAVE`, `TWILIO_SID`, `TWILIO_TOKEN` y `GEMINI_API_KEY`. Google y Mercado Pago pueden quedar vacíos (sin Mercado Pago, los planes de pago no se pueden comprar).
 4. **Apply**. La primera construcción tarda unos 10 minutos.
 
 Si Render le pone otro nombre a un servicio (por ejemplo `vendigo-web-x1y2`), corrige `WEB_URL`, `API_URL` y el CORS de S3.

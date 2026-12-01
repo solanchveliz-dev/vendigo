@@ -20,7 +20,7 @@ import (
 // La IA no responde mensajes: automatiza tareas del vendedor. Cada herramienta gasta créditos del plan.
 var Costos = map[string]int{"publicar_con_foto": 3, "analista_ventas": 2, "resumen_opiniones": 0}
 
-// El paquete extra (100 créditos por S/ 5) se define en planes: es un pago a VendiGo, solo con Culqi.
+// El paquete extra (100 créditos por S/ 5) se define en planes: es un pago a VendiGo con Mercado Pago.
 const paqueteCreditos = planes.PaqueteCreditosIA
 
 type Modulo struct {
@@ -53,8 +53,8 @@ type Creditos struct {
 	Usados int            `json:"usados"`
 	Quedan int            `json:"quedan"`
 	Costos map[string]int `json:"costos"`
-	// Llave pública de Culqi para comprar créditos extra (vacía si el cobro con Culqi no está configurado).
-	CulqiPublica string `json:"culqi_publica"`
+	// MercadoPago: los créditos extra se pueden pagar con la cuenta de Mercado Pago de VendiGo.
+	MercadoPago bool `json:"mercadopago"`
 }
 
 func (m *Modulo) leer(ctx context.Context, q core.Ejecutor, tid string) (Creditos, error) {
@@ -78,15 +78,9 @@ func (m *Modulo) estado(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if m.culqiListo() {
-		c.CulqiPublica = m.app.Cfg.CulqiPublica
-	}
+	c.MercadoPago = m.app.Cfg.CobroMPListo()
 	httpx.OK(w, c)
 	return nil
-}
-
-func (m *Modulo) culqiListo() bool {
-	return m.app.Cfg.CulqiPublica != "" && m.app.Cfg.CulqiSecreta != ""
 }
 
 // usar valida los créditos, ejecuta la herramienta y solo descuenta si salió bien.
@@ -209,12 +203,12 @@ func (m *Modulo) publicarConFoto(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// comprarCreditos crea el pago de +100 créditos para cobrarlo con Culqi. NO entrega los créditos:
-// se suman recién cuando Culqi aprueba el cobro (POST /vendedor/plan/pagos/{id}/culqi → planes.ConfirmarPago).
+// comprarCreditos crea el pago de +100 créditos para cobrarlo en línea. NO entrega los créditos: se suman recién
+// cuando Mercado Pago aprueba el pago (/vendedor/plan/pagos/{id}/mercadopago → planes.ConfirmarPago).
 func (m *Modulo) comprarCreditos(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
-	if !m.culqiListo() {
-		return httpx.Conflicto("sin_culqi", "La compra de créditos con Culqi todavía no está disponible.")
+	if !m.app.Cfg.CobroMPListo() {
+		return httpx.Conflicto("sin_pago_en_linea", "La compra de créditos en línea todavía no está disponible.")
 	}
 	tid, err := tiendas.ID(ctx, m.app)
 	if err != nil {
@@ -227,8 +221,8 @@ func (m *Modulo) comprarCreditos(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		return tx.QueryRowContext(ctx, `INSERT INTO pagos_plan (tienda_id, concepto, monto_centimos, metodo, estado, tipo)
-			VALUES ($1,$2,$3,'culqi','pendiente','creditos_ia') RETURNING id::text`,
-			tid, fmt.Sprintf("+%d créditos de IA", paqueteCreditos), planes.PrecioCreditosIA).Scan(&id)
+			VALUES ($1,$2,$3,$4,'pendiente','creditos_ia') RETURNING id::text`,
+			tid, fmt.Sprintf("+%d créditos de IA", paqueteCreditos), planes.PrecioCreditosIA, "mercadopago").Scan(&id)
 	})
 	if err != nil {
 		return err

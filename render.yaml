@@ -72,10 +72,13 @@ services:
         sync: false
       - key: GOOGLE_CLIENT_SECRET
         sync: false
-      - key: CULQI_LLAVE_PUBLICA
+      # Mercado Pago de VendiGo: cobra planes, ventas extra, impulsos y créditos de IA (modo prueba)
+      - key: MP_VENDIGO_ACCESS_TOKEN
         sync: false
-      - key: CULQI_LLAVE_SECRETA
+      - key: MP_WEBHOOK_SECRET
         sync: false
+      - key: MP_PRUEBA
+        value: "1"
 
   # Web en Next.js
   - type: web
