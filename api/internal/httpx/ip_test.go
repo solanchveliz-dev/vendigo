@@ -27,3 +27,27 @@ func TestIPNoSeFalsifica(t *testing.T) {
 		}
 	}
 }
+
+// Con PROXY_CLAVE, solo la web (que conoce la clave) puede indicar la IP del visitante.
+func TestIPConClaveDeProxy(t *testing.T) {
+	ClaveProxy = "clave-de-prueba"
+	defer func() { ClaveProxy = "" }()
+	pedir := func(clave, cliente string) string {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.RemoteAddr = "35.1.2.3:4000"
+		r.Header.Set("X-VendiGo-Cliente", cliente)
+		if clave != "" {
+			r.Header.Set("X-VendiGo-Proxy", clave)
+		}
+		return IP(r)
+	}
+	if got := pedir("clave-de-prueba", "190.40.50.60"); got != "190.40.50.60" {
+		t.Errorf("con la clave correcta: IP = %q", got)
+	}
+	if got := pedir("otra", "1.2.3.4"); got != "35.1.2.3" {
+		t.Errorf("con clave falsa no debía creerse: IP = %q", got)
+	}
+	if got := pedir("", "1.2.3.4"); got != "35.1.2.3" {
+		t.Errorf("sin clave no debía creerse: IP = %q", got)
+	}
+}

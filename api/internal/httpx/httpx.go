@@ -1,6 +1,7 @@
 package httpx
 
 import (
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"io"
@@ -84,12 +85,22 @@ func QueryInt(r *http.Request, k string, def int) int {
 	return def
 }
 
+// ClaveProxy = PROXY_CLAVE: secreto que comparte la web con la API para enviar la IP del visitante. Lo fija main.
+var ClaveProxy string
+
 // IP devuelve la IP real del cliente.
 // X-Forwarded-For lo puede escribir cualquiera, así que solo se cree cuando la petición llega desde
 // nuestra propia red (la web de Next.js o Caddy, en la misma máquina o red interna de Docker). Aun así
 // se toma el ÚLTIMO valor: es el que agregó nuestro proxy; los anteriores pudo inventarlos el cliente.
 // Si alguien llama a la API directo desde internet, se usa la IP de la conexión y se ignora el encabezado.
 func IP(r *http.Request) string {
+	// En plataformas donde la web llega a la API por internet (Render), la web manda la IP del visitante en
+	// X-VendiGo-Cliente junto con una clave compartida (PROXY_CLAVE). Sin la clave correcta, ese encabezado se ignora.
+	if ClaveProxy != "" && subtle.ConstantTimeCompare([]byte(r.Header.Get("X-VendiGo-Proxy")), []byte(ClaveProxy)) == 1 {
+		if v := strings.TrimSpace(r.Header.Get("X-VendiGo-Cliente")); net.ParseIP(v) != nil {
+			return v
+		}
+	}
 	remota := r.RemoteAddr
 	if h, _, err := net.SplitHostPort(remota); err == nil {
 		remota = h

@@ -14,7 +14,7 @@ Proyecto de Fin de Carrera — Tecsup, Diseño y Desarrollo de Software.
 |---|---|
 | `api/` | API REST en Go (monolito modular) |
 | `web/` | Web en Next.js: tiendas públicas, compra y seguimiento, panel del vendedor y del administrador |
-| `deploy/` | Despliegue en AWS (EC2 + Docker Compose + RDS + S3 + SNS + Bedrock). Guía paso a paso en [`deploy/README.md`](deploy/README.md) |
+| `deploy/` | Despliegue en dos fases: Render + Neon + S3 (ahora, gratis) y AWS (producción). Empieza en [`deploy/README.md`](deploy/README.md) |
 
 La app móvil nativa queda como trabajo futuro: la web está pensada primero para el celular.
 

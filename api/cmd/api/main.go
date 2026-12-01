@@ -72,7 +72,9 @@ func main() {
 
 	// En local (APP_ENV=dev) la API hace también las tareas del worker, para no tener que levantarlo aparte:
 	// confirmación automática de envíos de 7 días y bandeja de SMS. En el servidor las hace el worker.
-	if cfg.EsDev() {
+	// TAREAS_EN_API=1 hace lo mismo en plataformas donde el worker no es gratis (Render).
+	httpx.ClaveProxy = cfg.ProxyClave
+	if cfg.EsDev() || cfg.TareasEnAPI {
 		go func() {
 			t := time.NewTicker(30 * time.Second)
 			defer t.Stop()

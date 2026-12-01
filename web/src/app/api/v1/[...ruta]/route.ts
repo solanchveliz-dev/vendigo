@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { API_URL, guardarSesion, renovar, tokens, type Sesion } from "@/lib/servidor/sesion";
+import { cabecerasCliente } from "@/lib/servidor/cliente";
 
 // Puente entre el navegador y la API en Go: agrega el token guardado en la cookie
 // y, si venció, lo renueva una sola vez con el refresh token.
@@ -24,7 +25,7 @@ async function reenviar(req: NextRequest, ruta: string[]) {
       headers: {
         "Content-Type": "application/json",
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        "X-Forwarded-For": req.headers.get("x-forwarded-for") ?? "",
+        ...cabecerasCliente(req),
         // Firma de los avisos de Mercado Pago (la API la valida).
         ...(req.headers.get("x-signature") ? { "x-signature": req.headers.get("x-signature")!, "x-request-id": req.headers.get("x-request-id") ?? "" } : {}),
       },

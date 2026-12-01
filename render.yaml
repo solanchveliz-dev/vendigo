@@ -1,0 +1,92 @@
+# Despliegue de VendiGo en Render (plan gratis): la base de datos en Neon y las fotos en Amazon S3.
+# Render lee este archivo al crear un "Blueprint" y arma los dos servicios. Guía: deploy/render/README.md
+# Los valores con "sync: false" los pide Render al crear el Blueprint (son secretos: no van en el repositorio).
+
+envVarGroups:
+  - name: vendigo-compartido
+    envVars:
+      # Clave que comparte la web con la API para enviarle la IP real del visitante (límites de intentos).
+      - key: PROXY_CLAVE
+        generateValue: true
+
+services:
+  # API en Go
+  - type: web
+    name: vendigo-api
+    runtime: docker
+    plan: free
+    region: virginia
+    dockerContext: ./api
+    dockerfilePath: ./api/Dockerfile
+    healthCheckPath: /salud
+    envVars:
+      - fromGroup: vendigo-compartido
+      - key: APP_ENV
+        value: produccion
+      # En el plan gratis no hay worker: la API hace también sus tareas (envíos de 7 días, SMS pendientes).
+      - key: TAREAS_EN_API
+        value: "1"
+      - key: WEB_URL
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ENCRYPTION_KEY
+        sync: false
+      # Fotos en Amazon S3 (los buckets que ya existen en us-east-2). Llaves de un usuario IAM solo para estos buckets.
+      - key: S3_REGION
+        value: us-east-2
+      - key: S3_ACCESS_KEY
+        sync: false
+      - key: S3_SECRET_KEY
+        sync: false
+      - key: S3_BUCKET_PUBLICO
+        value: vendigo-publico-veliz
+      - key: S3_BUCKET_PRIVADO
+        value: vendigo-privado-veliz
+      - key: MEDIA_PUBLIC_URL
+        value: https://vendigo-publico-veliz.s3.us-east-2.amazonaws.com
+      # Códigos y avisos
+      - key: OTP_CANAL
+        value: sms
+      - key: SMTP_USUARIO
+        value: vendigoaplicacion@gmail.com
+      - key: SMTP_CLAVE
+        sync: false
+      - key: SMS_PROVEEDOR
+        value: twilio
+      - key: TWILIO_SID
+        sync: false
+      - key: TWILIO_TOKEN
+        sync: false
+      - key: TWILIO_DESDE
+        value: "+15303593420"
+      # IA
+      - key: IA_PROVEEDOR
+        value: gemini
+      - key: GEMINI_API_KEY
+        sync: false
+      # Opcionales (vacíos = desactivados)
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: CULQI_LLAVE_PUBLICA
+        sync: false
+      - key: CULQI_LLAVE_SECRETA
+        sync: false
+
+  # Web en Next.js
+  - type: web
+    name: vendigo-web
+    runtime: docker
+    plan: free
+    region: virginia
+    dockerContext: ./web
+    dockerfilePath: ./web/Dockerfile
+    envVars:
+      - fromGroup: vendigo-compartido
+      # Dirección pública de la API, por ejemplo https://vendigo-api.onrender.com
+      - key: API_URL
+        sync: false

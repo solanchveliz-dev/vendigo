@@ -6,8 +6,8 @@
       "Effect": "Allow",
       "Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"],
       "Resource": [
-        "arn:aws:s3:::vendigo-publico-tuapellido/*",
-        "arn:aws:s3:::vendigo-privado-tuapellido/*"
+        "arn:aws:s3:::vendigo-publico-veliz/*",
+        "arn:aws:s3:::vendigo-privado-veliz/*"
       ]
     },
     {
@@ -15,8 +15,8 @@
       "Effect": "Allow",
       "Action": "s3:ListBucket",
       "Resource": [
-        "arn:aws:s3:::vendigo-publico-tuapellido",
-        "arn:aws:s3:::vendigo-privado-tuapellido"
+        "arn:aws:s3:::vendigo-publico-veliz",
+        "arn:aws:s3:::vendigo-privado-veliz"
       ]
     },
     {

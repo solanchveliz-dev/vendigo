@@ -1,5 +1,6 @@
 import type { NextRequest, NextResponse } from "next/server";
 import { API_URL } from "./sesion";
+import { cabecerasCliente } from "./cliente";
 
 // Cookies del viaje a Google (httpOnly: el JavaScript del navegador no las lee).
 export const COOKIE_G_STATE = "vg_g_state"; // el state, para comprobar a la vuelta que es el mismo navegador
@@ -24,7 +25,7 @@ export function rutaSegura(ruta: string | null, porDefecto: string) {
 export function cabecerasApi(req: NextRequest): Record<string, string> {
   return {
     "Content-Type": "application/json",
-    "X-Forwarded-For": req.headers.get("x-forwarded-for") ?? "",
+    ...cabecerasCliente(req),
     "User-Agent": req.headers.get("user-agent") ?? "",
   };
 }

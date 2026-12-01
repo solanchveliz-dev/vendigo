@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { API_URL, borrarSesion, guardarSesion, renovar, tokens, type Sesion } from "@/lib/servidor/sesion";
+import { cabecerasCliente } from "@/lib/servidor/cliente";
 
 // Acciones que crean o cierran la sesión. El resto de llamadas pasa por /api/v1/*.
 const destinos: Record<string, string> = {
@@ -50,7 +51,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ acc
     // La IP y el navegador se reenvían para el historial de accesos y el aviso de "nuevo inicio de sesión".
     headers: {
       "Content-Type": "application/json",
-      "X-Forwarded-For": req.headers.get("x-forwarded-for") ?? "",
+      ...cabecerasCliente(req),
       "User-Agent": req.headers.get("user-agent") ?? "",
     },
     body: cuerpo,

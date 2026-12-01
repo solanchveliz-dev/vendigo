@@ -1,7 +1,7 @@
 # Demo local con servicios reales de AWS
 
 La aplicación corre en tu computadora, pero los SMS, las fotos y la IA usan AWS de verdad.
-El despliegue completo (EC2 + RDS) está en `README.md` de esta carpeta.
+Sirve como respaldo para presentar. Los despliegues están en [`README.md`](README.md) de esta carpeta.
 
 Nunca compartas ni subas a GitHub las llaves: van solo en `api/.env`, que está en `.gitignore`.
 

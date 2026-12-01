@@ -36,4 +36,4 @@ jobs:
           printf '%s\n' "$LLAVE" > ~/.ssh/vendigo.pem
           chmod 600 ~/.ssh/vendigo.pem
           ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
-          ssh -i ~/.ssh/vendigo.pem "$USUARIO@$HOST" "cd ~/vendigo && ./deploy/desplegar.sh '$RAMA'"
+          ssh -i ~/.ssh/vendigo.pem "$USUARIO@$HOST" "cd ~/vendigo && ./deploy/aws/desplegar.sh '$RAMA'"

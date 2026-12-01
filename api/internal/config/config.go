@@ -29,11 +29,15 @@ type Config struct {
 	// lectura). En el servidor la API habla con MinIO por la red interna (S3_ENDPOINT=http://storage:9000) y el
 	// navegador por https://archivos.<dominio>. Vacío = la misma que S3_ENDPOINT (local).
 	S3EndpointPublico string
-	S3AccessKey       string
-	S3SecretKey       string
-	BucketPublico     string
-	BucketPrivado     string
-	MediaPublicURL    string // bucket público de S3 o MinIO
+	// ProxyClave (PROXY_CLAVE): secreto compartido con la web para que la API crea la IP del visitante que ella envía.
+	ProxyClave string
+	// TareasEnAPI (TAREAS_EN_API=1): la API hace también las tareas del worker (para plataformas sin worker gratis).
+	TareasEnAPI    bool
+	S3AccessKey    string
+	S3SecretKey    string
+	BucketPublico  string
+	BucketPrivado  string
+	MediaPublicURL string // bucket público de S3 o MinIO
 
 	// OTPCanal: por dónde llega el código de 6 dígitos.
 	// log (pruebas: se ve en la consola y la web lo completa), correo (al correo de la persona) o sms (al celular).
@@ -148,6 +152,8 @@ func Carga() Config {
 		SMSRegion:          env("SMS_REGION", env("AWS_REGION", "us-east-1")),
 		S3Endpoint:         env("S3_ENDPOINT", ""),
 		S3EndpointPublico:  env("S3_ENDPOINT_PUBLICO", ""),
+		ProxyClave:         env("PROXY_CLAVE", ""),
+		TareasEnAPI:        env("TAREAS_EN_API", "") == "1",
 		S3AccessKey:        env("S3_ACCESS_KEY", ""),
 		S3SecretKey:        env("S3_SECRET_KEY", ""),
 		BucketPublico:      env("S3_BUCKET_PUBLICO", "vendigo-publico"),
