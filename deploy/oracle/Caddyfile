@@ -1,0 +1,23 @@
+# La web de VendiGo. Next.js reenvía /api/v1 a la API por la red interna.
+{$DOMINIO} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	reverse_proxy web:3000
+}
+
+# Fotos y archivos (MinIO). El navegador sube aquí con URLs firmadas por la API y lee las fotos públicas.
+# El Host se mantiene igual: la firma de cada URL depende de él.
+archivos.{$DOMINIO} {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+	request_body {
+		max_size 6MB
+	}
+	reverse_proxy storage:9000
+}

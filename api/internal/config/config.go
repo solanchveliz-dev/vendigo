@@ -1,8 +1,8 @@
 package config
 
 import (
-	"fmt"
 	"bufio"
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -22,14 +22,18 @@ type Config struct {
 	// Llave de 32 bytes en base64 para cifrar el DNI. En el servidor vive solo en el .env de la instancia.
 	LlaveCifrado string
 
-	S3Region       string
-	SMSRegion      string // región de Amazon SNS (puede ser distinta a la de S3)
-	S3Endpoint     string // vacío en AWS; http://localhost:9000 con MinIO
-	S3AccessKey    string
-	S3SecretKey    string
-	BucketPublico  string
-	BucketPrivado  string
-	MediaPublicURL string // bucket público de S3 o MinIO
+	S3Region   string
+	SMSRegion  string // región de Amazon SNS (puede ser distinta a la de S3)
+	S3Endpoint string // vacío en AWS; http://localhost:9000 con MinIO
+	// S3EndpointPublico: dirección del almacenamiento que ve el NAVEGADOR (para las URLs firmadas de subida y
+	// lectura). En el servidor la API habla con MinIO por la red interna (S3_ENDPOINT=http://storage:9000) y el
+	// navegador por https://archivos.<dominio>. Vacío = la misma que S3_ENDPOINT (local).
+	S3EndpointPublico string
+	S3AccessKey       string
+	S3SecretKey       string
+	BucketPublico     string
+	BucketPrivado     string
+	MediaPublicURL    string // bucket público de S3 o MinIO
 
 	// OTPCanal: por dónde llega el código de 6 dígitos.
 	// log (pruebas: se ve en la consola y la web lo completa), correo (al correo de la persona) o sms (al celular).
@@ -63,12 +67,12 @@ type Config struct {
 	// recibe el dinero (comisión del marketplace en cero). Vacío = la opción no aparece.
 	GoogleClientID     string // ingreso con Google (vacío = el botón no aparece)
 	GoogleClientSecret string
-	MPClientID      string
-	MPClientSecret  string
-	MPWebhookSecret string // clave secreta de Webhooks de la aplicación (valida la firma x-signature)
-	MPAPIURL        string
-	MPAuthURL       string
-	MPPrueba        bool // usa el checkout de prueba (sandbox_init_point)
+	MPClientID         string
+	MPClientSecret     string
+	MPWebhookSecret    string // clave secreta de Webhooks de la aplicación (valida la firma x-signature)
+	MPAPIURL           string
+	MPAuthURL          string
+	MPPrueba           bool // usa el checkout de prueba (sandbox_init_point)
 
 	// DemoComprador habilita en el servidor el panel que simula acciones del comprador (pedidos de prueba,
 	// preguntas). Solo para la demostración de la tesis: los pedidos quedan marcados como prueba y nunca envían SMS.
@@ -132,50 +136,51 @@ func Carga() Config {
 	return Config{
 		// Por defecto es producción: lo inseguro (códigos en pantalla, simulador) solo se activa
 		// escribiendo APP_ENV=dev a propósito en el .env local.
-		Entorno:         env("APP_ENV", "produccion"),
-		Puerto:          env("PORT", "8080"),
-		DatabaseURL:     env("DATABASE_URL", "postgres://vendigo:vendigo@localhost:5432/vendigo?sslmode=disable"),
-		WebURL:          env("WEB_URL", "http://localhost:3000"),
-		JWTSecreto:      env("JWT_SECRET", "cambia-este-secreto-en-produccion"),
-		AccesoDuracion:  time.Duration(envInt("JWT_ACCESS_MIN", 15)) * time.Minute,
-		RefreshDias:     envInt("JWT_REFRESH_DIAS", 30),
-		LlaveCifrado:    env("ENCRYPTION_KEY", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="),
-		S3Region:        env("S3_REGION", "us-east-1"),
-		SMSRegion:       env("SMS_REGION", env("AWS_REGION", "us-east-1")),
-		S3Endpoint:      env("S3_ENDPOINT", ""),
-		S3AccessKey:     env("S3_ACCESS_KEY", ""),
-		S3SecretKey:     env("S3_SECRET_KEY", ""),
-		BucketPublico:   env("S3_BUCKET_PUBLICO", "vendigo-publico"),
-		BucketPrivado:   env("S3_BUCKET_PRIVADO", "vendigo-privado"),
-		MediaPublicURL:  strings.TrimRight(env("MEDIA_PUBLIC_URL", "http://localhost:9000/vendigo-publico"), "/"),
-		OTPCanal:        env("OTP_CANAL", "log"),
-		SMTPHost:        env("SMTP_HOST", "smtp.gmail.com"),
-		SMTPPuerto:      env("SMTP_PUERTO", "587"),
-		SMTPUsuario:     env("SMTP_USUARIO", ""),
-		SMTPClave:       env("SMTP_CLAVE", ""),
-		CorreoDesde:     env("CORREO_DESDE", ""),
-		SMSProveedor:    env("SMS_PROVEEDOR", "sns"),
-		TwilioSID:       env("TWILIO_SID", ""),
-		TwilioToken:     env("TWILIO_TOKEN", ""),
-		TwilioDesde:     env("TWILIO_DESDE", ""),
-		TwilioServicio:  env("TWILIO_SERVICIO", ""),
-		TwilioURL:       env("TWILIO_URL", ""),
-		IAProveedor:     env("IA_PROVEEDOR", "simulado"),
-		CulqiPublica:    env("CULQI_LLAVE_PUBLICA", ""),
-		CulqiSecreta:    env("CULQI_LLAVE_SECRETA", ""),
-		IAModelo:        modeloIA(env("IA_PROVEEDOR", "simulado"), env("IA_MODELO", "")),
-		GeminiClave:     env("GEMINI_API_KEY", ""),
-		GeminiURL:       env("GEMINI_URL", ""),
-		IARegion:        env("IA_REGION", "us-east-1"),
-		DemoComprador:   env("DEMO_COMPRADOR", "0") == "1",
+		Entorno:            env("APP_ENV", "produccion"),
+		Puerto:             env("PORT", "8080"),
+		DatabaseURL:        env("DATABASE_URL", "postgres://vendigo:vendigo@localhost:5432/vendigo?sslmode=disable"),
+		WebURL:             env("WEB_URL", "http://localhost:3000"),
+		JWTSecreto:         env("JWT_SECRET", "cambia-este-secreto-en-produccion"),
+		AccesoDuracion:     time.Duration(envInt("JWT_ACCESS_MIN", 15)) * time.Minute,
+		RefreshDias:        envInt("JWT_REFRESH_DIAS", 30),
+		LlaveCifrado:       env("ENCRYPTION_KEY", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="),
+		S3Region:           env("S3_REGION", "us-east-1"),
+		SMSRegion:          env("SMS_REGION", env("AWS_REGION", "us-east-1")),
+		S3Endpoint:         env("S3_ENDPOINT", ""),
+		S3EndpointPublico:  env("S3_ENDPOINT_PUBLICO", ""),
+		S3AccessKey:        env("S3_ACCESS_KEY", ""),
+		S3SecretKey:        env("S3_SECRET_KEY", ""),
+		BucketPublico:      env("S3_BUCKET_PUBLICO", "vendigo-publico"),
+		BucketPrivado:      env("S3_BUCKET_PRIVADO", "vendigo-privado"),
+		MediaPublicURL:     strings.TrimRight(env("MEDIA_PUBLIC_URL", "http://localhost:9000/vendigo-publico"), "/"),
+		OTPCanal:           env("OTP_CANAL", "log"),
+		SMTPHost:           env("SMTP_HOST", "smtp.gmail.com"),
+		SMTPPuerto:         env("SMTP_PUERTO", "587"),
+		SMTPUsuario:        env("SMTP_USUARIO", ""),
+		SMTPClave:          env("SMTP_CLAVE", ""),
+		CorreoDesde:        env("CORREO_DESDE", ""),
+		SMSProveedor:       env("SMS_PROVEEDOR", "sns"),
+		TwilioSID:          env("TWILIO_SID", ""),
+		TwilioToken:        env("TWILIO_TOKEN", ""),
+		TwilioDesde:        env("TWILIO_DESDE", ""),
+		TwilioServicio:     env("TWILIO_SERVICIO", ""),
+		TwilioURL:          env("TWILIO_URL", ""),
+		IAProveedor:        env("IA_PROVEEDOR", "simulado"),
+		CulqiPublica:       env("CULQI_LLAVE_PUBLICA", ""),
+		CulqiSecreta:       env("CULQI_LLAVE_SECRETA", ""),
+		IAModelo:           modeloIA(env("IA_PROVEEDOR", "simulado"), env("IA_MODELO", "")),
+		GeminiClave:        env("GEMINI_API_KEY", ""),
+		GeminiURL:          env("GEMINI_URL", ""),
+		IARegion:           env("IA_REGION", "us-east-1"),
+		DemoComprador:      env("DEMO_COMPRADOR", "0") == "1",
 		GoogleClientID:     env("GOOGLE_CLIENT_ID", ""),
 		GoogleClientSecret: env("GOOGLE_CLIENT_SECRET", ""),
-		MPClientID:      env("MP_CLIENT_ID", ""),
-		MPClientSecret:  env("MP_CLIENT_SECRET", ""),
-		MPWebhookSecret: env("MP_WEBHOOK_SECRET", ""),
-		MPAPIURL:        strings.TrimRight(env("MP_API_URL", "https://api.mercadopago.com"), "/"),
-		MPAuthURL:       env("MP_AUTH_URL", "https://auth.mercadopago.com/authorization"),
-		MPPrueba:        env("MP_PRUEBA", "1") == "1",
+		MPClientID:         env("MP_CLIENT_ID", ""),
+		MPClientSecret:     env("MP_CLIENT_SECRET", ""),
+		MPWebhookSecret:    env("MP_WEBHOOK_SECRET", ""),
+		MPAPIURL:           strings.TrimRight(env("MP_API_URL", "https://api.mercadopago.com"), "/"),
+		MPAuthURL:          env("MP_AUTH_URL", "https://auth.mercadopago.com/authorization"),
+		MPPrueba:           env("MP_PRUEBA", "1") == "1",
 	}
 }
 

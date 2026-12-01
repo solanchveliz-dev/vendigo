@@ -1,5 +1,8 @@
 # Despliegue de VendiGo en AWS
 
+> **Despliegue recomendado (gratis): [`deploy/oracle`](oracle/README.md)**, todo en un servidor Always Free de Oracle.
+> Esta guía de AWS queda como alternativa para cuando haya presupuesto.
+
 Arquitectura de bajo costo para la demostración y el piloto:
 
 ```

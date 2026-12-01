@@ -45,9 +45,18 @@ func Nuevo(ctx context.Context, c config.Config) (*S3, error) {
 			o.UsePathStyle = true
 		}
 	})
+	// Las URLs firmadas las usa el navegador: se firman con la dirección pública del almacenamiento
+	// (firmar no hace ninguna conexión; solo calcula la firma para ese host).
+	firmador := cli
+	if c.S3EndpointPublico != "" {
+		firmador = s3.NewFromConfig(cfg, func(o *s3.Options) {
+			o.BaseEndpoint = aws.String(c.S3EndpointPublico)
+			o.UsePathStyle = true
+		})
+	}
 	return &S3{
 		cliente: cli,
-		firma:   s3.NewPresignClient(cli),
+		firma:   s3.NewPresignClient(firmador),
 		publico: c.BucketPublico,
 		privado: c.BucketPrivado,
 		baseURL: c.MediaPublicURL,

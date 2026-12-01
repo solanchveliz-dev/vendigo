@@ -112,7 +112,9 @@ func main() {
 
 func rutas(app *core.App) http.Handler {
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID, middleware.RealIP, middleware.Recoverer)
+	// Sin middleware.RealIP: ese reemplaza la IP con lo que mande el cliente (X-Forwarded-For), y así cualquiera
+	// podría saltarse los límites de intentos. La IP real la calcula httpx.IP solo si la petición viene de nuestro proxy.
+	r.Use(middleware.RequestID, middleware.Recoverer)
 	r.Use(httpx.Registro, httpx.Seguridad, httpx.CORS(app.Cfg.WebURL))
 
 	r.Get("/salud", func(w http.ResponseWriter, r *http.Request) {

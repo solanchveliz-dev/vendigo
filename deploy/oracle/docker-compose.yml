@@ -1,0 +1,94 @@
+# VendiGo completo en UN servidor gratis (Oracle Cloud Always Free, Ubuntu ARM).
+# Todo corre aquí: web, API, worker, base de datos (PostgreSQL) y fotos (MinIO, compatible con S3).
+# Fuera del servidor solo quedan Gemini (IA), Gmail (correos) y Twilio (SMS).
+# Uso (desde esta carpeta): docker compose up -d --build
+# Los valores ${...} salen de deploy/oracle/.env (copia de .env.ejemplo).
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: vendigo
+      POSTGRES_DB: vendigo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en deploy/oracle/.env}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vendigo -d vendigo"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+    # Sin "ports": la base solo es alcanzable desde la red interna de Docker, nunca desde internet.
+
+  storage:
+    image: cgr.dev/chainguard/minio:latest
+    user: "0:0"
+    command: ["server", "/data"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_USUARIO:?Define MINIO_USUARIO}
+      MINIO_ROOT_PASSWORD: ${MINIO_CLAVE:?Define MINIO_CLAVE}
+      # Solo la web de VendiGo puede subir archivos desde el navegador.
+      MINIO_API_CORS_ALLOW_ORIGIN: https://${DOMINIO}
+    volumes:
+      - storage_data:/data
+    restart: unless-stopped
+
+  api:
+    build: ../../api
+    env_file: .env
+    environment: &comunes
+      PORT: "8080"
+      APP_ENV: produccion
+      WEB_URL: https://${DOMINIO}
+      DATABASE_URL: postgres://vendigo:${POSTGRES_PASSWORD}@db:5432/vendigo?sslmode=disable
+      # La API habla con MinIO por dentro; el navegador por https://archivos.<dominio> (pasa por Caddy).
+      S3_ENDPOINT: http://storage:9000
+      S3_ENDPOINT_PUBLICO: https://archivos.${DOMINIO}
+      S3_REGION: us-east-1
+      S3_ACCESS_KEY: ${MINIO_USUARIO}
+      S3_SECRET_KEY: ${MINIO_CLAVE}
+      S3_BUCKET_PUBLICO: vendigo-publico
+      S3_BUCKET_PRIVADO: vendigo-privado
+      MEDIA_PUBLIC_URL: https://archivos.${DOMINIO}/vendigo-publico
+    depends_on:
+      db: { condition: service_healthy }
+      storage: { condition: service_started }
+    restart: unless-stopped
+    expose: ["8080"]
+
+  worker:
+    build: ../../api
+    entrypoint: ["/app/worker"]
+    env_file: .env
+    environment: *comunes
+    depends_on: [api]
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ../../web
+      args:
+        NEXT_PUBLIC_DEMO: ${DEMO_COMPRADOR:-0}
+    environment:
+      API_URL: http://api:8080
+    depends_on: [api]
+    restart: unless-stopped
+    expose: ["3000"]
+
+  # Caddy: único servicio abierto a internet (80 y 443). Saca y renueva solo los certificados HTTPS.
+  caddy:
+    image: caddy:2-alpine
+    environment:
+      DOMINIO: ${DOMINIO:?Define DOMINIO en deploy/oracle/.env}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [web, storage]
+    restart: unless-stopped
+
+volumes:
+  db_data:
+  storage_data:
+  caddy_data:
+  caddy_config:
