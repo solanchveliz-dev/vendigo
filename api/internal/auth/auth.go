@@ -582,12 +582,30 @@ func (m *Modulo) recuperar(w http.ResponseWriter, r *http.Request) error {
 	var existe bool
 	m.app.DB.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM usuarios WHERE celular=$1 AND (celular_verificado OR email_verificado OR google_sub IS NOT NULL))`, cel).Scan(&existe)
 	// La respuesta es igual tenga o no cuenta: así nadie puede averiguar qué celulares o correos están registrados.
-	mensaje := map[string]any{"mensaje": "Si tienes cuenta, te enviamos un código de 6 dígitos.", "celular": in.Celular, "canal": m.canalCodigo(), "destino": ""}
+	// Con SMS y correo activos a la vez: si escribió su correo, el código va al correo (gratis); si escribió
+	// el celular, por el canal configurado (SMS). Con OTP_CANAL=correo, siempre al correo.
+	canal := m.app.Cfg.OTPCanal
+	if strings.Contains(in.Celular, "@") && canal != "log" {
+		canal = "correo"
+	}
+	visible := "sms"
+	if canal == "correo" {
+		visible = "correo"
+	}
+	mensaje := map[string]any{"mensaje": "Si tienes cuenta, te enviamos un código de 6 dígitos.", "celular": in.Celular, "canal": visible, "destino": ""}
 	if !existe {
 		httpx.OK(w, mensaje)
 		return nil
 	}
-	return m.enviarOTP(w, r, cel, "recuperar", mensaje)
+	codigo, _, err := m.generarOTPPor(r.Context(), cel, "recuperar", canal, "")
+	if err != nil {
+		return err
+	}
+	if m.app.Cfg.MostrarCodigoDev() {
+		mensaje["codigo_dev"] = codigo
+	}
+	httpx.OK(w, mensaje)
+	return nil
 }
 
 // celularDe acepta el celular o el correo de la cuenta y devuelve el celular (vacío si no existe).

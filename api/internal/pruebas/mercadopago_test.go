@@ -34,6 +34,9 @@ func TestMercadoPagoFirmaDelWebhook(t *testing.T) {
 	if mercadopago.FirmaValida("otra-clave", firma, "abc-req", "123456") {
 		t.Error("con otra clave la firma no debía aceptarse")
 	}
+	if mercadopago.FirmaValida(secreto, "", "abc-req", "123456") {
+		t.Error("un aviso sin firma no debía aceptarse")
+	}
 }
 
 // Un pago se confirma SOLO si Mercado Pago, consultado con el token de la tienda, dice que está aprobado,

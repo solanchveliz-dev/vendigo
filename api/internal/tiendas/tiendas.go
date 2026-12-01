@@ -49,7 +49,8 @@ func (m *Modulo) RutasPublicas(r chi.Router) {
 	r.Method("POST", "/tiendas/{slug}/visitas", httpx.Handler(m.registrarVisita))
 	r.Method("GET", "/catalogos", httpx.Handler(m.catalogos))
 	r.Method("GET", "/agencias/sedes", httpx.Handler(m.sedesPublicas))
-	r.Method("GET", "/agencias/cerca", httpx.Handler(m.agenciasCerca))
+	// Consulta OpenStreetMap: límite propio para que nadie lo use como buscador gratis ni nos bloqueen.
+	r.With(httpx.Limite(20, time.Minute)).Method("GET", "/agencias/cerca", httpx.Handler(m.agenciasCerca))
 }
 
 // ID devuelve la tienda del usuario o un error claro si todavía no la crea.

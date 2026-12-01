@@ -339,8 +339,10 @@ func (m *Modulo) webhook(w http.ResponseWriter, r *http.Request) error {
 	if dataID == "" {
 		dataID = strings.Trim(string(aviso.Data.ID), `"`)
 	}
-	// La firma se valida si viene. Aun sin firma, nada se confirma sin consultar el pago en la API de Mercado Pago.
-	if firma := r.Header.Get("x-signature"); m.app.Cfg.MPWebhookSecret != "" && firma != "" && !FirmaValida(m.app.Cfg.MPWebhookSecret, firma, r.Header.Get("x-request-id"), q.Get("data.id")) {
+	// Con la clave de Webhooks configurada, el aviso DEBE venir firmado y la firma debe ser correcta:
+	// uno sin firma se rechaza. Además, nada se confirma sin consultar el pago en la API de Mercado Pago.
+	if m.app.Cfg.MPWebhookSecret != "" && !FirmaValida(m.app.Cfg.MPWebhookSecret, r.Header.Get("x-signature"), r.Header.Get("x-request-id"), q.Get("data.id")) {
+		slog.Warn("mercadopago webhook rechazado: sin firma o firma inválida", "ip", httpx.IP(r))
 		return httpx.NuevoError(http.StatusUnauthorized, "firma_invalida", "Firma inválida.")
 	}
 	tipo := q.Get("type")

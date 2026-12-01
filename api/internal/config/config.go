@@ -116,6 +116,10 @@ func (c Config) Validar() error {
 	if secretosDeEjemplo[c.JWTSecreto] || len(c.JWTSecreto) < 32 {
 		return fmt.Errorf("JWT_SECRET falta, es el de ejemplo o tiene menos de 32 caracteres (APP_ENV=%s). Genera uno con: openssl rand -base64 48", c.Entorno)
 	}
+	// En producción, si Mercado Pago está activo, los avisos (webhooks) deben poder validarse con su firma.
+	if c.MercadoPagoListo() && c.MPWebhookSecret == "" {
+		return fmt.Errorf("MP_WEBHOOK_SECRET falta: sin ella no se puede comprobar que los avisos vienen de Mercado Pago (Tus integraciones → Webhooks → Clave secreta)")
+	}
 	if secretosDeEjemplo[c.LlaveCifrado] {
 		return fmt.Errorf("ENCRYPTION_KEY falta o es la de ejemplo (APP_ENV=%s). Genera una con: openssl rand -base64 32", c.Entorno)
 	}

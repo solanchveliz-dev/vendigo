@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -83,13 +84,23 @@ func QueryInt(r *http.Request, k string, def int) int {
 	return def
 }
 
+// IP devuelve la IP real del cliente.
+// X-Forwarded-For lo puede escribir cualquiera, así que solo se cree cuando la petición llega desde
+// nuestra propia red (la web de Next.js o Caddy, en la misma máquina o red interna de Docker). Aun así
+// se toma el ÚLTIMO valor: es el que agregó nuestro proxy; los anteriores pudo inventarlos el cliente.
+// Si alguien llama a la API directo desde internet, se usa la IP de la conexión y se ignora el encabezado.
 func IP(r *http.Request) string {
-	if f := r.Header.Get("X-Forwarded-For"); f != "" {
-		return strings.TrimSpace(strings.Split(f, ",")[0])
+	remota := r.RemoteAddr
+	if h, _, err := net.SplitHostPort(remota); err == nil {
+		remota = h
 	}
-	h := r.RemoteAddr
-	if i := strings.LastIndex(h, ":"); i > 0 {
-		return h[:i]
+	if ip := net.ParseIP(remota); ip != nil && (ip.IsLoopback() || ip.IsPrivate()) {
+		partes := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
+		for i := len(partes) - 1; i >= 0; i-- {
+			if v := strings.TrimSpace(partes[i]); net.ParseIP(v) != nil {
+				return v
+			}
+		}
 	}
-	return h
+	return remota
 }
