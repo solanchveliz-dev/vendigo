@@ -52,7 +52,7 @@ const tonos = {
   ok: "bg-pino-claro text-pino",
   aviso: "bg-aviso-claro text-aviso",
   error: "bg-error-claro text-error",
-  neutro: "bg-[#ebe7df] text-tinta",
+  neutro: "bg-[#e6eeed] text-tinta",
 };
 
 export function Estado({ tono, children }: { tono: keyof typeof tonos; children: React.ReactNode }) {
@@ -85,7 +85,7 @@ export function Paginacion({ total, visibles, pagina, paginas, cambiar }: { tota
 }
 
 export function Nota({ children }: { children: React.ReactNode }) {
-  return <p className="flex gap-2.5 rounded-2xl bg-[#ece9e2] px-5 py-3.5 text-sm text-tinta">ⓘ <span>{children}</span></p>;
+  return <p className="flex gap-2.5 rounded-2xl bg-[#e8efee] px-5 py-3.5 text-sm text-tinta">ⓘ <span>{children}</span></p>;
 }
 
 // "Exportar" de la barra de arriba descarga en CSV lo que muestra la página abierta.

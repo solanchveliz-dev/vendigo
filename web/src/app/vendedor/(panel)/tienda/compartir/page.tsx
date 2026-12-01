@@ -73,7 +73,7 @@ export default function Compartir() {
     img.src = qr;
     await img.decode();
     x.drawImage(img, 80, 80, 640, 640);
-    x.fillStyle = "#103b38";
+    x.fillStyle = "#0e5c63";
     x.textAlign = "center";
     x.font = "800 48px system-ui, sans-serif";
     x.fillText(tienda.nombre, 400, 810);

@@ -150,7 +150,7 @@ export default function Configuracion() {
               <Link href="/admin/seguridad" className={enlace}>Editar en Seguridad</Link>
             </Fila>
             <Fila titulo="Solo usar información del vendedor" detalle="Regla fija: la IA no inventa precios, stock ni políticas.">
-              <span className="rounded-full bg-[#ebe7df] px-3 py-1 text-xs font-bold text-tinta">Siempre activo</span>
+              <span className="rounded-full bg-[#e6eeed] px-3 py-1 text-xs font-bold text-tinta">Siempre activo</span>
             </Fila>
             <Fila
               titulo="Límites de IA por plan"
@@ -180,7 +180,7 @@ function ServiciosAWS() {
   const [enviando, setEnviando] = useState(false);
   if (!s) return null;
   const chip = (ok: boolean, si: string, no: string) => (
-    <span className={`rounded-full px-3 py-1 text-xs font-bold ${ok ? "bg-pino-claro text-pino" : "bg-[#ebe7df] text-tinta"}`}>{ok ? si : no}</span>
+    <span className={`rounded-full px-3 py-1 text-xs font-bold ${ok ? "bg-pino-claro text-pino" : "bg-[#e6eeed] text-tinta"}`}>{ok ? si : no}</span>
   );
   async function probar() {
     setEnviando(true);

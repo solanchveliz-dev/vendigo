@@ -12,7 +12,7 @@ const tonos: Record<string, string> = {
   no_recibido: "bg-error-claro text-error",
   rechazado: "bg-error-claro text-error",
   reembolsado: "bg-arena text-tinta",
-  de_prueba: "bg-[#ebe7df] text-tinta",
+  de_prueba: "bg-[#e6eeed] text-tinta",
 };
 
 export function EtiquetaPago({ estado, texto, className }: { estado: string; texto: string; className?: string }) {

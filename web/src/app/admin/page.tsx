@@ -137,7 +137,7 @@ export default function PanelAdmin() {
                   return (
                     <li key={e.clave} className="grid grid-cols-[100px_1fr_40px] items-center gap-3 text-[15px] text-tinta">
                       {e.nombre}
-                      <span className="h-2.5 overflow-hidden rounded-full bg-[#f1eee8]">
+                      <span className="h-2.5 overflow-hidden rounded-full bg-[#e8efee]">
                         <span className={cn("block h-full rounded-full", i < 2 ? "bg-pino" : "bg-[#cfd5d3]")} style={{ width: `${pct}%` }} />
                       </span>
                       <b className="text-right">{pct}%</b>

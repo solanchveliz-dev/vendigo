@@ -249,7 +249,7 @@ export default function MiInicio() {
                 </Link>
               )}
               {datos.pedidos_por_valorar.length > 0 && (
-                <Link href={`/mi-cuenta/valorar/${datos.pedidos_por_valorar[0].codigo}`} className="flex items-center gap-3.5 rounded-[18px] border border-[#f6d7c9] bg-[#fdf0ea] px-4 py-3 transition hover:shadow-suave">
+                <Link href={`/mi-cuenta/valorar/${datos.pedidos_por_valorar[0].codigo}`} className="flex items-center gap-3.5 rounded-[18px] border border-[#f3cfe3] bg-[#fdeef6] px-4 py-3 transition hover:shadow-suave">
                   <Miniatura p={datos.pedidos_por_valorar[0]} className="size-[52px] shrink-0" />
                   <div className="min-w-0 flex-1">
                     <small className="block text-[11px] font-extrabold uppercase tracking-[0.12em] text-coral">

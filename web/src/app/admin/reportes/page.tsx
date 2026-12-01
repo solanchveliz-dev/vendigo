@@ -106,7 +106,7 @@ export default function Reportes() {
               {d.usuarios_semana.map((n, i) => (
                 <div key={i} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
                   <span className="text-sm font-bold text-tinta">{n}</span>
-                  <div className={`w-full max-w-12 rounded-xl ${n === maxSem && n > 0 ? "bg-pino" : "bg-[#e7e5e0]"}`} style={{ height: `${Math.max(4, (n / maxSem) * 100)}%` }} />
+                  <div className={`w-full max-w-12 rounded-xl ${n === maxSem && n > 0 ? "bg-pino" : "bg-[#e4ebea]"}`} style={{ height: `${Math.max(4, (n / maxSem) * 100)}%` }} />
                   <span className="text-xs text-gris">Sem {i + 1}</span>
                 </div>
               ))}
@@ -137,7 +137,7 @@ export default function Reportes() {
                   return (
                     <div key={k} className="grid grid-cols-[150px_1fr_48px] items-center gap-3 text-sm">
                       <span className="text-tinta">{t}</span>
-                      <span className="h-2.5 overflow-hidden rounded-full bg-[#ebe7df]"><span className="block h-full rounded-full bg-pino" style={{ width: `${p}%` }} /></span>
+                      <span className="h-2.5 overflow-hidden rounded-full bg-[#e6eeed]"><span className="block h-full rounded-full bg-pino" style={{ width: `${p}%` }} /></span>
                       <span className="text-right font-bold text-tinta">{p}%</span>
                     </div>
                   );
@@ -153,14 +153,14 @@ export default function Reportes() {
               <div className="flex flex-wrap items-center gap-8">
                 <div
                   className="relative grid size-36 place-items-center rounded-full"
-                  style={{ background: `conic-gradient(var(--color-pino, #123c39) 0 ${a}%, #e8a33d ${a}% ${a + b}%, #e5ded2 ${a + b}% 100%)` }}
+                  style={{ background: `conic-gradient(var(--color-pino, #0e5c63) 0 ${a}%, #e8a33d ${a}% ${a + b}%, #dbe5e4 ${a + b}% 100%)` }}
                 >
                   <span className="grid size-24 place-items-center rounded-full bg-white font-display text-xl font-extrabold text-tinta">{totalPed.toLocaleString("es-PE")}</span>
                 </div>
                 <ul className="space-y-2 text-sm text-tinta">
                   <li className="flex items-center gap-2"><span className="size-3 rounded-sm bg-pino" /> Entregados · <b>{a}%</b></li>
                   <li className="flex items-center gap-2"><span className="size-3 rounded-sm bg-[#e8a33d]" /> En curso · <b>{b}%</b></li>
-                  <li className="flex items-center gap-2"><span className="size-3 rounded-sm bg-[#e5ded2]" /> Cancelados · <b>{pct(d.pedidos.cancelados)}%</b></li>
+                  <li className="flex items-center gap-2"><span className="size-3 rounded-sm bg-[#dbe5e4]" /> Cancelados · <b>{pct(d.pedidos.cancelados)}%</b></li>
                 </ul>
               </div>
             )}

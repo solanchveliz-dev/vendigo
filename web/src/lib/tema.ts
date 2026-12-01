@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 
 // Colores y letras que la tienda puede elegir para su página (los mismos que valida la API).
 export const TEMAS: Record<string, { n: string; pino: string; coral: string }> = {
-  clasico: { n: "VendiGo", pino: "#103b38", coral: "#f36b50" },
+  clasico: { n: "VendiGo", pino: "#0e5c63", coral: "#dd4a9c" },
   rosa: { n: "Rosa", pino: "#6b2346", coral: "#e46a8f" },
   frambuesa: { n: "Frambuesa", pino: "#5b1630", coral: "#d6335c" },
   lavanda: { n: "Lavanda", pino: "#3b2d6b", coral: "#9277de" },

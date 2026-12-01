@@ -40,8 +40,8 @@ export function CarruselInicio({ saludo, fotosRubro = {} }: { saludo: string; fo
 
   const foto = (rubro: string, respaldo: string) => fotosRubro[rubro] || respaldo;
   const campanas = [
-    { titulo: "Ideas únicas para tu día a día", texto: "Velas, cerámica y textiles hechos por emprendedores para tu casa.", boton: "Explorar hogar", href: "/buscar?rubro=hogar", img: foto("hogar", "/inicio/vela.jpg"), fondo: "bg-[#e8efe9]", acento: "text-pino" },
-    { titulo: "Regalos especiales para cada ocasión", texto: "Accesorios y artesanías con detalles que no encuentras en otro lado.", boton: "Ver regalos", href: "/buscar?rubro=accesorios", img: foto("accesorios", "/inicio/aretes.jpg"), fondo: "bg-[#fbe9e3]", acento: "text-[#a8402b]" },
+    { titulo: "Ideas únicas para tu día a día", texto: "Velas, cerámica y textiles hechos por emprendedores para tu casa.", boton: "Explorar hogar", href: "/buscar?rubro=hogar", img: foto("hogar", "/inicio/vela.jpg"), fondo: "bg-[#e3f0ef]", acento: "text-pino" },
+    { titulo: "Regalos especiales para cada ocasión", texto: "Accesorios y artesanías con detalles que no encuentras en otro lado.", boton: "Ver regalos", href: "/buscar?rubro=accesorios", img: foto("accesorios", "/inicio/aretes.jpg"), fondo: "bg-[#fbe8f2]", acento: "text-[#a32a6c]" },
     { titulo: "Tecnología y más", texto: "Accesorios y gadgets de emprendedores de todo el Perú.", boton: "Explorar tecnología", href: "/buscar?rubro=tecnologia", img: foto("tecnologia", "/inicio/smartwatch.jpg"), fondo: "bg-[#e6eef6]", acento: "text-[#21476b]" },
   ];
 

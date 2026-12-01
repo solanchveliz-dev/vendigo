@@ -222,7 +222,7 @@ function Mapa({ lugares, yo, elegida, elegir }: { lugares: Lugar[]; yo: Punto | 
   const y = (la: number) => ((la1 - la) / (la1 - la0)) * H;
   const orden = [...pines.filter((s) => textoSede(s) !== elegida), ...pines.filter((s) => textoSede(s) === elegida)];
   return (
-    <div className="relative overflow-hidden rounded-2xl bg-[#efece4] ring-1 ring-linea">
+    <div className="relative overflow-hidden rounded-2xl bg-[#eaf1f0] ring-1 ring-linea">
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" className="block h-56 w-full sm:h-64" role="img" aria-label="Mapa de agencias cercanas">
         <path d={`M-20 ${H * 0.62} C ${W * 0.3} ${H * 0.5}, ${W * 0.55} ${H * 0.78}, ${W + 20} ${H * 0.58}`} stroke="#fff" strokeWidth="14" fill="none" />
         <path d={`M${W * 0.28} -20 C ${W * 0.34} ${H * 0.4}, ${W * 0.22} ${H * 0.7}, ${W * 0.3} ${H + 20}`} stroke="#fff" strokeWidth="14" fill="none" />

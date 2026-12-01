@@ -118,7 +118,7 @@ export default function LayoutPanel({ children }: { children: React.ReactNode })
             className="relative hidden min-w-0 flex-1 md:block md:max-w-[560px]"
           >
             <Search className="absolute left-4 top-1/2 size-5 -translate-y-1/2 text-tinta" />
-            <input name="q" placeholder="Buscar pedidos, productos o clientes…" className="h-[46px] w-full rounded-full bg-[#ece9e2] pl-12 pr-4 text-[15px] outline-none focus:ring-2 focus:ring-pino/30" />
+            <input name="q" placeholder="Buscar pedidos, productos o clientes…" className="h-[46px] w-full rounded-full bg-[#e8efee] pl-12 pr-4 text-[15px] outline-none focus:ring-2 focus:ring-pino/30" />
           </form>
           <div className={`flex items-center gap-2 md:ml-auto md:gap-3 ${sinTienda ? "invisible" : ""}`}>
             <Link href="/vendedor/tienda/compartir" className="hidden h-9 items-center gap-2 rounded-full border border-linea bg-white px-3.5 text-[13.5px] font-bold text-tinta lg:inline-flex">

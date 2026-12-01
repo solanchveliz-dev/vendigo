@@ -105,7 +105,7 @@ export default function LayoutComprador({ children }: { children: React.ReactNod
           </nav>
           <form action="/buscar" className="relative min-w-0 flex-1 md:max-w-[520px]">
             <Search className="absolute left-4 top-1/2 size-5 -translate-y-1/2 text-tinta" />
-            <input name="q" placeholder="¿Qué buscas? Ej. alfajores, joyería, polos…" className="h-[46px] w-full rounded-full bg-[#ece9e2] pl-12 pr-24 text-[15px] outline-none focus:ring-2 focus:ring-pino/30" />
+            <input name="q" placeholder="¿Qué buscas? Ej. alfajores, joyería, polos…" className="h-[46px] w-full rounded-full bg-[#e8efee] pl-12 pr-24 text-[15px] outline-none focus:ring-2 focus:ring-pino/30" />
             <button className="absolute right-1.5 top-1/2 h-[34px] -translate-y-1/2 rounded-full bg-pino px-4 text-[13px] font-bold text-white">Buscar</button>
           </form>
           <Link href="/mi-cuenta/notificaciones" className="relative ml-auto grid size-11 shrink-0 place-items-center rounded-full border border-linea bg-white" aria-label="Notificaciones">

@@ -22,7 +22,7 @@ export default function LayoutCuenta({ children }: { children: React.ReactNode }
             </span>
             <span>
               <span className="block font-display text-[22px] font-extrabold leading-none">
-                Vendi<span className="text-[#f2a33a]">Go</span>
+                Vendi<span className="text-coral">Go</span>
               </span>
               <span className="text-xs text-white/70">Haz crecer lo que haces.</span>
             </span>
@@ -51,7 +51,7 @@ export default function LayoutCuenta({ children }: { children: React.ReactNode }
           <Link href="/" className="mb-8 flex items-center gap-2 lg:hidden">
             <Image src="/logo.png" alt="" width={36} height={36} />
             <span className="font-display text-xl font-extrabold text-pino">
-              Vendi<span className="text-[#f2a33a]">Go</span>
+              Vendi<span className="text-coral">Go</span>
             </span>
           </Link>
           {children}

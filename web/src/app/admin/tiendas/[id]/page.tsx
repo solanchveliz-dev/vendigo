@@ -54,8 +54,8 @@ export default function DetalleTienda({ params }: { params: Promise<{ id: string
 
       <div className="grid items-start gap-5 lg:grid-cols-[1fr_330px]">
         <div className="space-y-5">
-          <div className="relative h-36 overflow-hidden rounded-[22px] bg-[#e9e2d6] bg-cover bg-center" style={d.info.portada_url ? { backgroundImage: `url(${d.info.portada_url})` } : undefined}>
-            {!d.info.portada_url && <div className="absolute -right-10 -top-24 size-72 rounded-full bg-[#7a8f88]" />}
+          <div className="relative h-36 overflow-hidden rounded-[22px] bg-[#dfeaea] bg-cover bg-center" style={d.info.portada_url ? { backgroundImage: `url(${d.info.portada_url})` } : undefined}>
+            {!d.info.portada_url && <div className="absolute -right-10 -top-24 size-72 rounded-full bg-[#5f8f92]" />}
           </div>
           <Tarjeta titulo="Información">
             <dl className="space-y-2.5 text-[15px]">
