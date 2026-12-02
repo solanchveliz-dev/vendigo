@@ -169,6 +169,10 @@ func (m *Modulo) cambiar(w http.ResponseWriter, r *http.Request) error {
 	if err := m.app.DB.QueryRowContext(ctx, `SELECT nombre, precio_centimos FROM planes WHERE id=$1 AND disponible`, in.PlanID).Scan(&nombre, &precio); err != nil {
 		return httpx.Invalido("Ese plan no está disponible por ahora. Elige otro.")
 	}
+	// Los intentos anteriores de pagar un plan que nunca se pagaron se borran (si alguno sí se pagó, se activa).
+	if err := LimpiarIntentos(ctx, m.app, tid, "plan", "", ""); err != nil {
+		return err
+	}
 	var pagoID string
 	err = m.app.EnTransaccion(ctx, func(tx *sql.Tx) error {
 		u, err := LeerUso(ctx, tx, tid)
@@ -265,6 +269,9 @@ func (m *Modulo) comprarExtra(w http.ResponseWriter, r *http.Request) error {
 	if !m.cobroListo() {
 		return errSinPagoEnLinea
 	}
+	if err := LimpiarIntentos(ctx, m.app, tid, "ventas_extra", "", ""); err != nil {
+		return err
+	}
 	var pagoID string
 	err = m.app.EnTransaccion(ctx, func(tx *sql.Tx) error {
 		// Un pedido anterior de ventas extra que no se llegó a pagar se reemplaza por este.
@@ -287,6 +294,7 @@ func (m *Modulo) pagos(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	m.ordenarPendientes(ctx, tid)
 	rows, err := m.app.DB.QueryContext(ctx, `SELECT id, concepto, monto_centimos, metodo, estado, referencia, referencia_tienda, motivo_rechazo, creado_en FROM pagos_plan WHERE tienda_id=$1 ORDER BY creado_en DESC`, tid)
 	if err != nil {
 		return err
@@ -312,4 +320,26 @@ func (m *Modulo) pagos(w http.ResponseWriter, r *http.Request) error {
 	// Cómo pagarle a VendiGo: en línea. Lo comprado se activa en cuanto el proveedor aprueba el cobro.
 	httpx.OK(w, map[string]any{"pagos": out, "pago_vendigo": m.cobro(ctx)})
 	return nil
+}
+
+// ordenarPendientes deja a la vista un solo cobro pendiente por tipo (el más reciente): los intentos anteriores que
+// nunca se pagaron se borran y, si alguno sí se pagó en Mercado Pago, se activa. Así no se amontonan tarjetas.
+func (m *Modulo) ordenarPendientes(ctx context.Context, tid string) {
+	filas, err := m.app.DB.QueryContext(ctx, `SELECT DISTINCT ON (tipo) tipo, id::text FROM pagos_plan
+		WHERE tienda_id=$1 AND estado='pendiente' AND tipo IN ('plan','ventas_extra','creditos_ia')
+		  AND tipo IN (SELECT tipo FROM pagos_plan WHERE tienda_id=$1 AND estado='pendiente' GROUP BY tipo HAVING count(*) > 1)
+		ORDER BY tipo, creado_en DESC`, tid)
+	if err != nil {
+		return
+	}
+	var pares [][2]string
+	for filas.Next() {
+		var x [2]string
+		filas.Scan(&x[0], &x[1])
+		pares = append(pares, x)
+	}
+	filas.Close()
+	for _, x := range pares {
+		LimpiarIntentos(ctx, m.app, tid, x[0], "", x[1])
+	}
 }

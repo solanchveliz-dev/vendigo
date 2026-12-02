@@ -214,6 +214,10 @@ func (m *Modulo) comprarCreditos(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	// Los intentos anteriores que nunca se pagaron se borran; si alguno sí se pagó, se activa en vez de borrarse.
+	if err := planes.LimpiarIntentos(ctx, m.app, tid, "creditos_ia", "", ""); err != nil {
+		return err
+	}
 	var id string
 	err = m.app.EnTransaccion(ctx, func(tx *sql.Tx) error {
 		// Un intento anterior que no llegó a cobrarse se reemplaza por este.

@@ -113,23 +113,14 @@ func (m *Modulo) verificarMP(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if estado == "pendiente" {
-		var busqueda struct {
-			Results []struct {
-				ID     json.Number `json:"id"`
-				Status string      `json:"status"`
-			} `json:"results"`
-		}
-		q := url.Values{"external_reference": {referenciaMP(id)}, "sort": {"date_created"}, "criteria": {"desc"}}
-		if err := m.llamarMP(ctx, "GET", "/v1/payments/search?"+q.Encode(), nil, &busqueda); err != nil {
+		aprobado, err := buscarAprobado(ctx, m.app, id)
+		if err != nil {
 			slog.Error("mercadopago vendigo buscar", "pago", id, "err", err)
 			return httpx.Conflicto("mp_error", "No pudimos consultar Mercado Pago. Inténtalo en unos segundos.")
 		}
-		for _, p := range busqueda.Results {
-			if p.Status == "approved" {
-				if err := m.ProcesarMP(ctx, p.ID.String()); err != nil {
-					return err
-				}
-				break
+		if aprobado != "" {
+			if err := m.ProcesarMP(ctx, aprobado); err != nil {
+				return err
 			}
 		}
 		m.app.DB.QueryRowContext(ctx, `SELECT estado FROM pagos_plan WHERE id::text=$1`, id).Scan(&estado)
@@ -183,16 +174,85 @@ func (m *Modulo) webhookMP(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// ProcesarMP consulta el pago en Mercado Pago (cuenta de VendiGo) y, si está aprobado por el monto completo y en
-// soles, activa el cobro de VendiGo al que pertenece. Lo demás (pendiente, rechazado, de otra cuenta) se ignora.
+// ProcesarMP consulta el pago en Mercado Pago y, si corresponde, activa el cobro (ver procesarMP).
 func (m *Modulo) ProcesarMP(ctx context.Context, pagoMP string) error {
+	return procesarMP(ctx, m.app, pagoMP)
+}
+
+func (m *Modulo) llamarMP(ctx context.Context, metodo, ruta string, cuerpo, destino any) error {
+	return llamarMP(ctx, m.app, metodo, ruta, cuerpo, destino)
+}
+
+// buscarAprobado busca en Mercado Pago un pago APROBADO para este cobro de VendiGo y devuelve su id ("" si no hay).
+func buscarAprobado(ctx context.Context, app *core.App, pagoID string) (string, error) {
+	var busqueda struct {
+		Results []struct {
+			ID     json.Number `json:"id"`
+			Status string      `json:"status"`
+		} `json:"results"`
+	}
+	q := url.Values{"external_reference": {referenciaMP(pagoID)}, "sort": {"date_created"}, "criteria": {"desc"}}
+	if err := llamarMP(ctx, app, "GET", "/v1/payments/search?"+q.Encode(), nil, &busqueda); err != nil {
+		return "", err
+	}
+	for _, p := range busqueda.Results {
+		if p.Status == "approved" {
+			return p.ID.String(), nil
+		}
+	}
+	return "", nil
+}
+
+// LimpiarIntentos ordena los cobros pendientes de un tipo (plan, ventas_extra, creditos_ia o destacado de un producto)
+// para que no se amontonen: los que nunca se pagaron se borran; si Mercado Pago dice que uno SÍ se pagó, se activa
+// en vez de borrarse (así nunca se pierde un pago). conservar es un id que no se toca (vacío = ninguno).
+func LimpiarIntentos(ctx context.Context, app *core.App, tid, tipo, productoID, conservar string) error {
+	filas, err := app.DB.QueryContext(ctx, `SELECT id::text, referencia_tienda FROM pagos_plan
+		WHERE tienda_id=$1 AND tipo=$2 AND estado='pendiente' AND referencia_tienda IN ('', $3)
+		  AND ($4 = '' OR producto_id::text = $4) AND id::text <> $5`, tid, tipo, MPIniciado, productoID, conservar)
+	if err != nil {
+		return err
+	}
+	type intento struct{ id, ref string }
+	var lista []intento
+	for filas.Next() {
+		var x intento
+		filas.Scan(&x.id, &x.ref)
+		lista = append(lista, x)
+	}
+	filas.Close()
+	for _, x := range lista {
+		if x.ref == MPIniciado {
+			if !app.Cfg.CobroMPListo() {
+				continue // sin poder consultar Mercado Pago, no se borra nada que pudo pagarse
+			}
+			aprobado, err := buscarAprobado(ctx, app, x.id)
+			if err != nil {
+				slog.Warn("mercadopago vendigo: no se pudo revisar un intento", "pago", x.id, "err", err)
+				continue
+			}
+			if aprobado != "" {
+				if err := procesarMP(ctx, app, aprobado); err != nil {
+					slog.Error("mercadopago vendigo: activar intento pagado", "pago", x.id, "err", err)
+				}
+				continue
+			}
+		}
+		app.DB.ExecContext(ctx, `DELETE FROM pagos_plan WHERE id::text=$1 AND estado='pendiente' AND referencia_tienda IN ('', $2)`, x.id, MPIniciado)
+	}
+	return nil
+}
+
+// procesarMP consulta el pago en Mercado Pago (cuenta de VendiGo) y, si está aprobado por el monto completo y en
+// soles, activa el cobro de VendiGo al que pertenece. Lo demás (pendiente, rechazado, de otra cuenta) se ignora.
+func procesarMP(ctx context.Context, app *core.App, pagoMP string) error {
 	var p struct {
 		Status            string  `json:"status"`
 		ExternalReference string  `json:"external_reference"`
 		TransactionAmount float64 `json:"transaction_amount"`
 		CurrencyID        string  `json:"currency_id"`
 	}
-	if err := m.llamarMP(ctx, "GET", "/v1/payments/"+url.PathEscape(pagoMP), nil, &p); err != nil {
+	if err := llamarMP(ctx, app, "GET", "/v1/payments/"+url.PathEscape(pagoMP), nil, &p); err != nil {
 		return err
 	}
 	id, ok := strings.CutPrefix(p.ExternalReference, "vendigo:")
@@ -201,7 +261,7 @@ func (m *Modulo) ProcesarMP(ctx context.Context, pagoMP string) error {
 	}
 	var monto int
 	var estado string
-	if err := m.app.DB.QueryRowContext(ctx, `SELECT monto_centimos, estado FROM pagos_plan WHERE id::text=$1`, id).Scan(&monto, &estado); err != nil {
+	if err := app.DB.QueryRowContext(ctx, `SELECT monto_centimos, estado FROM pagos_plan WHERE id::text=$1`, id).Scan(&monto, &estado); err != nil {
 		if core.SinFilas(err) {
 			slog.Warn("mercadopago vendigo: pago aprobado sin cobro en VendiGo", "pago_mp", pagoMP)
 			return nil
@@ -219,7 +279,7 @@ func (m *Modulo) ProcesarMP(ctx context.Context, pagoMP string) error {
 		return nil
 	}
 	cargo := "mp:" + pagoMP
-	err := m.app.EnTransaccion(ctx, func(tx *sql.Tx) error {
+	err := app.EnTransaccion(ctx, func(tx *sql.Tx) error {
 		_, err := ConfirmarPago(ctx, tx, id, cargo, "", cargo)
 		return err
 	})
@@ -229,13 +289,13 @@ func (m *Modulo) ProcesarMP(ctx context.Context, pagoMP string) error {
 	}
 	if err != nil {
 		// El dinero ya se cobró: se deja la referencia para que el admin lo active desde su panel.
-		m.app.DB.ExecContext(ctx, `UPDATE pagos_plan SET referencia_tienda=$2 WHERE id::text=$1 AND estado='pendiente'`, id, cargo)
+		app.DB.ExecContext(ctx, `UPDATE pagos_plan SET referencia_tienda=$2 WHERE id::text=$1 AND estado='pendiente'`, id, cargo)
 		return err
 	}
 	return nil
 }
 
-func (m *Modulo) llamarMP(ctx context.Context, metodo, ruta string, cuerpo, destino any) error {
+func llamarMP(ctx context.Context, app *core.App, metodo, ruta string, cuerpo, destino any) error {
 	var lector io.Reader
 	if cuerpo != nil {
 		b, err := json.Marshal(cuerpo)
@@ -244,12 +304,12 @@ func (m *Modulo) llamarMP(ctx context.Context, metodo, ruta string, cuerpo, dest
 		}
 		lector = bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(ctx, metodo, m.app.Cfg.MPAPIURL+ruta, lector)
+	req, err := http.NewRequestWithContext(ctx, metodo, app.Cfg.MPAPIURL+ruta, lector)
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+m.app.Cfg.MPVendiGoToken)
+	req.Header.Set("Authorization", "Bearer "+app.Cfg.MPVendiGoToken)
 	res, err := clienteMP.Do(req)
 	if err != nil {
 		return err

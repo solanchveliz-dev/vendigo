@@ -115,3 +115,52 @@ func TestCobroDeVendiGoConMercadoPago(t *testing.T) {
 		t.Errorf("con el pago aprobado por Mercado Pago el admin sí podía activarlo (hay %d créditos)", n)
 	}
 }
+
+// Los intentos de pago que se amontonan se ordenan solos: el que nunca se pagó se borra y el que SÍ se pagó en
+// Mercado Pago se activa en vez de borrarse (así nunca se pierde un pago).
+func TestIntentosDePagoNoSeAmontonan(t *testing.T) {
+	necesitaBase(t)
+	ctx := context.Background()
+
+	var pagado string
+	falso := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/search"):
+			res := []map[string]any{}
+			if r.URL.Query().Get("external_reference") == "vendigo:"+pagado {
+				res = append(res, map[string]any{"id": 10, "status": "approved"})
+			}
+			json.NewEncoder(w).Encode(map[string]any{"results": res})
+		case strings.HasSuffix(r.URL.Path, "/10"):
+			json.NewEncoder(w).Encode(map[string]any{"status": "approved", "external_reference": "vendigo:" + pagado,
+				"transaction_amount": float64(planes.PrecioCreditosIA) / 100, "currency_id": "PEN"})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer falso.Close()
+	antes := *app
+	app.Cfg.MPAPIURL, app.Cfg.MPVendiGoToken = falso.URL, "token-de-vendigo"
+	defer func() { *app = antes }()
+
+	tid := crearTienda(t)
+	nuevo := func() string {
+		return texto(t, `INSERT INTO pagos_plan (tienda_id, concepto, monto_centimos, metodo, estado, tipo, referencia_tienda)
+			VALUES ($1, '+100 créditos de IA', $2, 'mercadopago', 'pendiente', 'creditos_ia', $3) RETURNING id::text`, tid, planes.PrecioCreditosIA, planes.MPIniciado)
+	}
+	pagado = nuevo()
+	sinPagar := nuevo()
+
+	if err := planes.LimpiarIntentos(ctx, app, tid, "creditos_ia", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if e := texto(t, `SELECT estado FROM pagos_plan WHERE id=$1`, pagado); e != "confirmado" {
+		t.Errorf("el intento que sí se pagó debía activarse, quedó %s", e)
+	}
+	if n := numero(t, `SELECT count(*) FROM pagos_plan WHERE id=$1`, sinPagar); n != 0 {
+		t.Error("el intento que nunca se pagó debía borrarse")
+	}
+	if n := numero(t, `SELECT COALESCE(SUM(cantidad), 0) FROM creditos_extra WHERE tienda_id=$1`, tid); n != planes.PaqueteCreditosIA {
+		t.Errorf("debían sumarse %d créditos por el intento pagado (hay %d)", planes.PaqueteCreditosIA, n)
+	}
+}

@@ -150,6 +150,10 @@ func (m *Modulo) destacar(w http.ResponseWriter, r *http.Request) error {
 	base, diasBase := PrecioDestacado(ctx, m.app.DB)
 	precio := precioImpulso(base, diasBase, in.Dias)
 	pid := chi.URLParam(r, "id")
+	// Intentos anteriores de impulsar este producto que nunca se pagaron se borran (uno pagado se activa).
+	if err := LimpiarIntentos(ctx, m.app, tid, "destacado", pid, ""); err != nil {
+		return err
+	}
 	var pagoID string
 	err = m.app.EnTransaccion(ctx, func(tx *sql.Tx) error {
 		var nombre string
